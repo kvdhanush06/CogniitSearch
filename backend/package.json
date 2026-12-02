@@ -14,6 +14,7 @@
     "start": "node dist/server.js",
     "start:workers": "node dist/workers/run.js",
     "start:all": "npm-run-all -p start start:workers",
+    "test": "tsx --test tests/*.test.ts",
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",
     "format": "prettier --write \"src/**/*.ts\"",
