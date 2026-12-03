@@ -19,7 +19,7 @@
     "lint:fix": "eslint src/ --fix",
     "format": "prettier --write \"src/**/*.ts\"",
     "type-check": "tsc --noEmit",
-    "clean": "rimraf dist"
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\""
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
@@ -32,19 +32,23 @@
     "helmet": "^8.0.0",
     "http-status-codes": "^2.3.0",
     "ioredis": "^5.4.2",
+    "mammoth": "^1.13.0",
     "morgan": "^1.12.0",
+    "multer": "^2.5.0",
+    "npm-run-all": "^4.1.5",
+    "pdfjs-dist": "^6.5.438",
     "pino": "^9.6.0",
     "pino-http": "^11.0.0",
     "pino-pretty": "^13.0.0",
     "socket.io": "^4.8.1",
-    "zod": "^3.24.2",
-    "npm-run-all": "^4.1.5"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.8",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
     "@types/morgan": "^1.9.9",
+    "@types/multer": "^2.3.0",
     "@types/node": "^22.10.5",
     "@typescript-eslint/eslint-plugin": "^8.19.1",
     "@typescript-eslint/parser": "^8.19.1",
@@ -53,7 +57,6 @@
     "eslint-plugin-prettier": "^5.2.2",
     "nodemon": "^3.1.9",
     "prettier": "^3.4.2",
-    "rimraf": "^6.0.1",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3"
   }
