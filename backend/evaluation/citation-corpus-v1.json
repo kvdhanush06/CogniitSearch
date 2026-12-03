@@ -1,0 +1,92 @@
+{
+  "version": "1.0.0",
+  "origin": "synthetic fixtures authored for local regression; no external corpus text or licensing terms apply",
+  "scope": "citation validation and unsupported-claim filtering only; not retrieval relevance or semantic entailment",
+  "cases": [
+    {
+      "id": "synthetic-factual-supported-001",
+      "queryClass": "factual",
+      "freshnessNeed": "low",
+      "query": "When did the Northstar project launch?",
+      "answer": "The Northstar project launched in 2024 [1].",
+      "sources": [
+        {
+          "url": "https://example.test/northstar-release",
+          "title": "Northstar release note (synthetic)",
+          "content": "The Northstar project launched in 2024."
+        }
+      ],
+      "expected": {
+        "supportedClaims": 1,
+        "invalidCitations": 0,
+        "removedPhrases": [],
+        "knownDisagreements": []
+      }
+    },
+    {
+      "id": "synthetic-numeric-mismatch-002",
+      "queryClass": "factual",
+      "freshnessNeed": "low",
+      "query": "How many researchers joined Northstar?",
+      "answer": "The Northstar team includes 12 researchers [1]. The team includes 21 researchers [1].",
+      "sources": [
+        {
+          "url": "https://example.test/northstar-team",
+          "title": "Northstar team note (synthetic)",
+          "content": "The Northstar team includes 12 researchers."
+        }
+      ],
+      "expected": {
+        "supportedClaims": 1,
+        "invalidCitations": 1,
+        "removedPhrases": ["21 researchers"],
+        "knownDisagreements": []
+      }
+    },
+    {
+      "id": "synthetic-known-disagreement-003",
+      "queryClass": "disagreement",
+      "freshnessNeed": "medium",
+      "query": "How many Northstar field sites are reported?",
+      "answer": "The annual report lists 8 field sites [1]. The project update lists 9 field sites [2].",
+      "sources": [
+        {
+          "url": "https://example.test/northstar-report",
+          "title": "Annual report (synthetic)",
+          "content": "The annual report lists 8 field sites."
+        },
+        {
+          "url": "https://example.test/northstar-update",
+          "title": "Project update (synthetic)",
+          "content": "The project update lists 9 field sites."
+        }
+      ],
+      "expected": {
+        "supportedClaims": 2,
+        "invalidCitations": 0,
+        "removedPhrases": [],
+        "knownDisagreements": ["8 field sites", "9 field sites"]
+      }
+    },
+    {
+      "id": "synthetic-insufficient-evidence-004",
+      "queryClass": "insufficient-evidence",
+      "freshnessNeed": "high",
+      "query": "What is Northstar's current budget?",
+      "answer": "The Northstar budget is 5 million dollars [1].",
+      "sources": [
+        {
+          "url": "https://example.test/northstar-history",
+          "title": "Historical overview (synthetic)",
+          "content": "The Northstar project launched in 2024. Its team includes 12 researchers."
+        }
+      ],
+      "expected": {
+        "supportedClaims": 0,
+        "invalidCitations": 1,
+        "removedPhrases": ["5 million dollars"],
+        "knownDisagreements": []
+      }
+    }
+  ]
+}
