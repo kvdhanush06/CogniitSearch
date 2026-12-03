@@ -8,6 +8,8 @@ export interface ConversationListItem {
   status: 'pending' | 'processing' | 'completed' | 'failed';
   created_at: string;
   updated_at: string;
+  archived?: boolean;
+  pinned?: boolean;
 }
 
 export interface ConversationPagination {
@@ -42,11 +44,45 @@ export interface ConversationDetail {
 }
 
 export class ConversationListService {
-  async list(opts: { limit?: number; offset?: number } = {}): Promise<ConversationListResponse> {
+  async list(
+    opts: { limit?: number; offset?: number; includeArchived?: boolean } = {},
+  ): Promise<ConversationListResponse> {
     return apiClient.get<ConversationListResponse>('/conversations', {
       limit: opts.limit ?? 20,
       offset: opts.offset ?? 0,
+      includeArchived: opts.includeArchived ?? false,
     });
+  }
+
+  async search(
+    query: string,
+    includeArchived = false,
+  ): Promise<{ conversations: ConversationListItem[] }> {
+    return apiClient.get('/conversations/search', { query, includeArchived });
+  }
+
+  async archive(id: string, archived: boolean): Promise<void> {
+    await apiClient.post(`/conversations/${id}/${archived ? 'archive' : 'unarchive'}`, {});
+  }
+
+  async pin(id: string, pinned: boolean): Promise<void> {
+    await apiClient.post(`/conversations/${id}/${pinned ? 'pin' : 'unpin'}`, {});
+  }
+
+  async rename(id: string, title: string): Promise<void> {
+    await apiClient.patch(`/conversations/${id}`, { title });
+  }
+
+  async duplicate(id: string): Promise<{ conversation: ConversationListItem }> {
+    return apiClient.post(`/conversations/${id}/duplicate`, {});
+  }
+
+  async branch(
+    id: string,
+    title: string,
+    query: string,
+  ): Promise<{ conversation: ConversationListItem }> {
+    return apiClient.post(`/conversations/${id}/branch`, { title, query });
   }
 
   async get(id: string): Promise<ConversationDetail> {
