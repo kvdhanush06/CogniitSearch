@@ -1,6 +1,5 @@
 import { logger } from '../config/logger.js';
-import { groqChatClient } from '../integrations/groq/groq.chat.js';
-import { env } from '../config/env.js';
+import { modelRouter } from './model-router.js';
 
 const SYSTEM_PROMPT = `You rewrite a follow-up question into a self-contained web search query.
 
@@ -44,12 +43,10 @@ export class QueryRewriteService {
     // If there's no history to resolve, don't burn an LLM call.
     if (messages.length === 0) return fallback;
 
-    const model = env.GROQ_FOLLOWUP_MODEL || 'llama-3.1-8b-instant';
     const started = Date.now();
 
     try {
-      const response = await groqChatClient.complete({
-        model,
+      const routed = await modelRouter.complete({
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
           {
@@ -66,15 +63,16 @@ export class QueryRewriteService {
         temperature: 0.2,
         maxTokens: 80,
         responseFormat: { type: 'json_object' },
-      });
+      }, 'rewrite');
+      const response = routed.response;
       const raw = response.choices?.[0]?.message?.content ?? '';
       const duration = Date.now() - started;
       const rewritten = this.parseRewritten(raw, query);
       logger.debug(
-        { model, duration, originalLength: query.length, rewrittenLength: rewritten.length },
+        { model: routed.model, fallbackUsed: routed.fallbackUsed, duration, originalLength: query.length, rewrittenLength: rewritten.length },
         'Query rewrite completed',
       );
-      return { rewritten, used: rewritten !== query, duration, model };
+      return { rewritten, used: rewritten !== query, duration, model: routed.model };
     } catch (err) {
       const duration = Date.now() - started;
       logger.warn(

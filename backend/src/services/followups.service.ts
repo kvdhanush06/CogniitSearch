@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { logger } from '../config/logger.js';
-import { groqChatClient } from '../integrations/groq/groq.chat.js';
-import { env } from '../config/env.js';
+import { modelRouter } from './model-router.js';
 import type { BuiltContext } from './search.types.js';
 
 const followUpsSchema = z.object({
@@ -47,10 +46,9 @@ Return 3 follow-up questions as JSON.`;
 export class FollowUpsService {
   async generate(query: string, answer: string, _context: BuiltContext): Promise<FollowUpsResult> {
     const start = Date.now();
-    const model = env.GROQ_FOLLOWUP_MODEL || 'llama-3.1-8b-instant';
+    let model = 'fast';
     try {
-      const response = await groqChatClient.complete({
-        model,
+      const routed = await modelRouter.complete({
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
           { role: 'user', content: buildUserPrompt(query, answer) },
@@ -59,7 +57,9 @@ export class FollowUpsService {
         maxTokens: 200,
         // OpenAI-compatible JSON mode.
         responseFormat: { type: 'json_object' },
-      });
+      }, 'fast');
+      model = routed.model;
+      const response = routed.response;
       const text = response.choices[0]?.message.content ?? '';
       let parsed: { questions: string[] };
       try {

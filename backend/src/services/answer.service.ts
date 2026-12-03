@@ -1,5 +1,4 @@
 import { logger } from '../config/logger.js';
-import { groqChatClient } from '../integrations/groq/groq.chat.js';
 import { GroqClientError } from '../integrations/groq/groq.client.js';
 import type {
   GroqStreamChunk,
@@ -11,6 +10,7 @@ import { buildAnswerMessages } from './prompts/answer.prompt.js';
 import type { BuiltContext } from './search.types.js';
 import type { SearchMode } from './search.types.js';
 import { SourceType, type CitationAnalysis, type SourceAttribution } from './citation.service.js';
+import { modelRouter } from './model-router.js';
 
 export interface AnswerEngineConfig {
   model?: string;
@@ -354,12 +354,12 @@ export class AnswerService {
     const startTime = Date.now();
 
     try {
-      const response = await groqChatClient.complete({
+      const routed = await modelRouter.complete({
         messages,
-        model: config.model,
         temperature: config.temperature ?? 0.7,
         maxTokens: config.maxTokens ?? 4096,
-      });
+      }, 'primary', config.model);
+      const response = routed.response;
 
       const duration = Date.now() - startTime;
       logger.debug({ duration, model: response.model }, 'Groq completion successful');
@@ -388,13 +388,12 @@ export class AnswerService {
     config: AnswerEngineConfig,
   ): AsyncIterableIterator<GroqStreamChunk> {
     try {
-      for await (const chunk of groqChatClient.streamComplete({
+      for await (const chunk of modelRouter.stream({
         messages,
-        model: config.model,
         temperature: config.temperature ?? 0.7,
         maxTokens: config.maxTokens ?? 4096,
         stream: true,
-      })) {
+      }, 'primary', config.model)) {
         yield chunk;
       }
     } catch (error) {

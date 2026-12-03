@@ -3,11 +3,11 @@ import { defaultWorkerOptions } from '../config/bullmq.js';
 import { logger } from '../config/logger.js';
 import { Redis } from 'ioredis';
 import { env } from '../config/env.js';
-import { groqChatClient } from '../integrations/groq/groq.chat.js';
 import { citationService } from '../services/citation.service.js';
 import { filterUnsupportedClaims } from '../services/citation-validation.js';
 import { followUpsService } from '../services/followups.service.js';
 import { buildAnswerMessages } from '../services/prompts/answer.prompt.js';
+import { modelRouter } from '../services/model-router.js';
 import type { AnswerJobData, AnswerJobResult } from '../jobs/index.js';
 import type { StreamChunk } from '../services/stream.types.js';
 
@@ -85,13 +85,13 @@ export class AnswerWorker {
           });
 
           let fullAnswer = '';
-          for await (const groqChunk of groqChatClient.streamComplete({
+          const selectedModel = modelRouter.modelFor('primary', model ?? env.GROQ_MODEL);
+          for await (const groqChunk of modelRouter.stream({
             messages: promptMessages,
-            model: model ?? env.GROQ_MODEL,
             temperature: temperature ?? env.GROQ_TEMPERATURE,
             maxTokens: maxTokens ?? env.GROQ_MAX_TOKENS,
             stream: true as const,
-          })) {
+          }, 'primary', model ?? env.GROQ_MODEL)) {
             const delta = groqChunk.choices?.[0]?.delta?.content;
             if (delta) {
               fullAnswer += delta;
@@ -123,7 +123,7 @@ export class AnswerWorker {
               metadata: {
                 followUpDuration: fu.duration,
                 followUpModel: fu.model,
-                model: model ?? env.GROQ_MODEL,
+                model: selectedModel,
                 streamed: true,
               },
             }),
@@ -131,7 +131,7 @@ export class AnswerWorker {
 
           const result: AnswerJobResult = {
             answer: validatedAnswer,
-            model: model ?? env.GROQ_MODEL,
+            model: selectedModel,
             usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
             finishReason: 'stop',
             responseTime: 0,
