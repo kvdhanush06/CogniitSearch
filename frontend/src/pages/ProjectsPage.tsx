@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Archive,
   BookOpen,
@@ -48,6 +49,7 @@ export function ProjectsPage() {
   const [reportTitle, setReportTitle] = useState('');
   const [reportQuery, setReportQuery] = useState('');
   const [conversationId, setConversationId] = useState('');
+  const [projectQuestion, setProjectQuestion] = useState('');
   const [fileQuestion, setFileQuestion] = useState('');
   const [fileQuestionAnswer, setFileQuestionAnswer] = useState<ProjectFileAnswer | null>(null);
   const [selectedFileIds, setSelectedFileIds] = useState<string[]>([]);
@@ -56,6 +58,7 @@ export function ProjectsPage() {
   const currentProjectId = detail?.project.id;
   const currentProjectName = detail?.project.name;
   const currentProjectDescription = detail?.project.description;
+  const navigate = useNavigate();
 
   const loadProjects = useCallback(async (search = '', showArchived = false) => {
     const result = search.trim()
@@ -207,6 +210,13 @@ export function ProjectsPage() {
       setConversationId('');
       await refreshDetail(detail.project.id);
     });
+  }
+
+  function startProjectQuestion(event: FormEvent): void {
+    event.preventDefault();
+    if (!detail || !projectQuestion.trim()) return;
+    const params = new URLSearchParams({ projectId: detail.project.id, q: projectQuestion.trim() });
+    void navigate(`/chat?${params.toString()}`);
   }
 
   async function saveProjectDetails(event: FormEvent): Promise<void> {
@@ -446,6 +456,27 @@ export function ProjectsPage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
+                  <form onSubmit={startProjectQuestion} className="space-y-2 border-b pb-3">
+                    <label htmlFor="project-question" className="text-sm font-medium">
+                      Ask a question in this project
+                    </label>
+                    <div className="flex gap-2">
+                      <Input
+                        id="project-question"
+                        aria-label="Project question"
+                        value={projectQuestion}
+                        onChange={(event) => setProjectQuestion(event.target.value)}
+                        maxLength={500}
+                        placeholder="What should the research answer?"
+                      />
+                      <Button type="submit" disabled={!projectQuestion.trim()}>
+                        Ask
+                      </Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      The new conversation will be added to this project automatically.
+                    </p>
+                  </form>
                   <form onSubmit={(event) => void attachConversation(event)} className="flex gap-2">
                     <select
                       aria-label="Conversation to add"
