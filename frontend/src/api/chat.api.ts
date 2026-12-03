@@ -34,10 +34,30 @@ export interface CitationAnalysis {
 
 export interface SourceAttribution {
   url: string;
+  canonicalUrl?: string;
+  retrievedAt?: string;
   title: string;
+  domain?: string;
   relevanceScore: number;
   citationCount: number;
   claims: string[];
+  sourceType?: string;
+  sourceKind?: 'paper' | 'news' | 'docs' | 'web';
+  qualityScore?: number;
+  evidence?: string;
+  evidenceStartOffset?: number | null;
+  evidenceEndOffset?: number | null;
+  sourceContentHash?: string;
+  sourceContentLength?: number;
+  extractorVersion?: string;
+  claimEvidence?: Array<{
+    claim: string;
+    evidence: string;
+    startOffset: number;
+    endOffset: number;
+  }>;
+  publishedDate?: string;
+  'why this source?'?: string;
 }
 
 export interface ChatResponse {

@@ -3,20 +3,13 @@ import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { CitedAnswer } from './CitedAnswer';
 import { SourceList } from './SourceList';
-
-interface Source {
-  url: string;
-  title: string;
-  relevanceScore: number;
-  citationCount: number;
-  claims: string[];
-}
+import type { SourceAttribution } from '@/api';
 
 interface Message {
   id: string;
   role: 'user' | 'assistant';
   content: string;
-  sources?: Source[];
+  sources?: SourceAttribution[];
   timestamp: Date;
 }
 

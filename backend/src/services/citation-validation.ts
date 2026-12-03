@@ -11,6 +11,14 @@ export interface ValidatedCitation {
   sourceTitle: string;
   claims: string[];
   evidence: string;
+  evidenceStartOffset: number | null;
+  evidenceEndOffset: number | null;
+  claimEvidence: Array<{
+    claim: string;
+    evidence: string;
+    startOffset: number;
+    endOffset: number;
+  }>;
 }
 
 export interface CitationValidationResult {
@@ -26,6 +34,8 @@ export interface EvidenceMatch {
   supported: boolean;
   evidence: string;
   coverage: number;
+  startOffset: number | null;
+  endOffset: number | null;
 }
 
 const stopWords = new Set([
@@ -138,17 +148,28 @@ function isSubstantiveClaim(sentence: string): boolean {
 /** Conservative lexical support check; semantic entailment still needs evaluation. */
 export function findSupportingEvidence(sourceContent: string, claim: string): EvidenceMatch {
   const claimTerms = [...new Set(meaningfulTerms(claim))];
-  if (claimTerms.length < 2) return { supported: false, evidence: '', coverage: 0 };
+  if (claimTerms.length < 2) {
+    return { supported: false, evidence: '', coverage: 0, startOffset: null, endOffset: null };
+  }
 
   let bestEvidence = '';
   let bestCoverage = 0;
-  for (const sentence of splitSentences(sourceContent)) {
+  let bestStartOffset: number | null = null;
+  let bestEndOffset: number | null = null;
+  const sentences = sourceContent.matchAll(/[^.!?\n]+(?:[.!?]+|$)/g);
+  for (const match of sentences) {
+    const rawSentence = match[0] ?? '';
+    const leadingWhitespace = rawSentence.length - rawSentence.trimStart().length;
+    const sentence = rawSentence.trim();
+    if (!sentence) continue;
     const evidenceTerms = new Set(meaningfulTerms(sentence));
     const matchingTerms = claimTerms.filter((term) => evidenceTerms.has(term));
     const coverage = matchingTerms.length / claimTerms.length;
     if (coverage > bestCoverage) {
       bestCoverage = coverage;
       bestEvidence = sentence.trim().slice(0, 500);
+      bestStartOffset = (match.index ?? 0) + leadingWhitespace;
+      bestEndOffset = bestStartOffset + bestEvidence.length;
     }
   }
 
@@ -159,6 +180,8 @@ export function findSupportingEvidence(sourceContent: string, claim: string): Ev
     supported,
     evidence: supported ? bestEvidence : '',
     coverage: bestCoverage,
+    startOffset: supported ? bestStartOffset : null,
+    endOffset: supported ? bestEndOffset : null,
   };
 }
 
@@ -244,8 +267,22 @@ export function analyzeCitations(
 
       const existing = citationsBySource.get(sourceIndex);
       if (existing) {
-        if (!existing.claims.includes(claim)) existing.claims.push(claim);
-        if (match.evidence.length > existing.evidence.length) existing.evidence = match.evidence;
+        if (!existing.claims.includes(claim)) {
+          existing.claims.push(claim);
+        }
+        if (!existing.claimEvidence.some((item) => item.claim === claim)) {
+          existing.claimEvidence.push({
+            claim,
+            evidence: match.evidence,
+            startOffset: match.startOffset ?? 0,
+            endOffset: match.endOffset ?? 0,
+          });
+        }
+        if (match.evidence.length > existing.evidence.length) {
+          existing.evidence = match.evidence;
+          existing.evidenceStartOffset = match.startOffset;
+          existing.evidenceEndOffset = match.endOffset;
+        }
       } else {
         citationsBySource.set(sourceIndex, {
           marker,
@@ -254,6 +291,16 @@ export function analyzeCitations(
           sourceTitle: source.title,
           claims: [claim],
           evidence: match.evidence,
+          evidenceStartOffset: match.startOffset,
+          evidenceEndOffset: match.endOffset,
+          claimEvidence: [
+            {
+              claim,
+              evidence: match.evidence,
+              startOffset: match.startOffset ?? 0,
+              endOffset: match.endOffset ?? 0,
+            },
+          ],
         });
       }
     }
