@@ -50,7 +50,7 @@ export class TitleService {
       if (!stripped) return fallback;
       return stripped.slice(0, 60);
     } catch (err) {
-      logger.warn({ err, query }, 'Title generation failed; using fallback');
+      logger.warn({ err }, 'Title generation failed; using fallback');
       return fallback;
     }
   }

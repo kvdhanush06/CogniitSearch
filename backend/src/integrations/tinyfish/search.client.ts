@@ -1,7 +1,11 @@
 import axios, { type AxiosInstance, type AxiosError } from 'axios';
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
-import type { TinyfishSearchParams, TinyfishSearchResponse, TinyfishApiError } from './search.types.js';
+import type {
+  TinyfishSearchParams,
+  TinyfishSearchResponse,
+  TinyfishApiError,
+} from './search.types.js';
 
 const MAX_RETRIES = 3;
 const BASE_BACKOFF_MS = 500;
@@ -49,10 +53,7 @@ function createSearchAxiosInstance(): AxiosInstance {
   });
 }
 
-async function withRetry<T>(
-  fn: () => Promise<T>,
-  context: string,
-): Promise<T> {
+async function withRetry<T>(fn: () => Promise<T>, context: string): Promise<T> {
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
@@ -170,7 +171,7 @@ export class TinyfishSearchClient {
           this.http.get<RealTinyfishSearchResponse>('', {
             params: queryParams,
           }),
-        `search query="${params.query}"`,
+        `search query length=${params.query.length}`,
       );
 
       const adapted = adaptSearchResponse(response.data, startedAt);
@@ -179,7 +180,7 @@ export class TinyfishSearchClient {
 
       logger.debug(
         {
-          query: params.query,
+          queryLength: params.query.length,
           totalResults: adapted.totalResults,
           returnedResults: adapted.results.length,
           responseTime: adapted.responseTime,
@@ -192,7 +193,7 @@ export class TinyfishSearchClient {
       const { message, code, status } = extractApiError(error);
 
       logger.error(
-        { query: params.query, code, status, message },
+        { queryLength: params.query.length, code, status, message },
         'Tinyfish search request failed',
       );
 

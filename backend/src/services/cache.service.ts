@@ -86,7 +86,7 @@ class RedisCacheService implements CacheService {
   async getOrSet<T>(role: CacheRole, keyParts: string[], loader: () => Promise<T>): Promise<T> {
     const cached = await this.get<T>(role, keyParts);
     if (cached !== null) {
-      logger.debug({ role, keyParts: keyParts.slice(0, 2) }, 'Cache hit');
+      logger.debug({ role }, 'Cache hit');
       return cached;
     }
     const value = await loader();

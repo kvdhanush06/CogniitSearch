@@ -6,6 +6,7 @@ import type {
   GroqChatCompletionResponse,
 } from '../integrations/groq/groq.types.js';
 import { citationService } from './citation.service.js';
+import { filterUnsupportedClaims } from './citation-validation.js';
 import { buildAnswerMessages } from './prompts/answer.prompt.js';
 import type { BuiltContext } from './search.types.js';
 import { SourceType, type CitationAnalysis, type SourceAttribution } from './citation.service.js';
@@ -67,7 +68,7 @@ export class AnswerService {
 
     logger.info(
       {
-        query,
+        queryLength: query.length,
         sourceCount: context.sources.length,
         model: config.model ?? 'default',
       },
@@ -84,7 +85,10 @@ export class AnswerService {
     // Generate answer via Groq
     const { response, duration: generateDuration } = await this.callGroq(messages, config);
 
-    const answer = response.choices[0]?.message.content ?? '';
+    const generatedAnswer = response.choices[0]?.message.content ?? '';
+    const answer = enableCitationValidation
+      ? filterUnsupportedClaims(generatedAnswer, context.sources)
+      : generatedAnswer;
 
     // Extract and validate citations
     let citations: CitationAnalysis;
@@ -133,7 +137,7 @@ export class AnswerService {
 
     logger.info(
       {
-        query,
+        queryLength: query.length,
         answerLength: answer.length,
         totalCitations: citations.totalCitations,
         uniqueSources: citations.uniqueSources,
@@ -156,7 +160,7 @@ export class AnswerService {
 
     logger.info(
       {
-        query,
+        queryLength: query.length,
         sourceCount: context.sources.length,
         streaming: true,
       },
@@ -191,16 +195,26 @@ export class AnswerService {
             };
             lastProgress = Date.now();
           }
-          yield {
-            type: 'content' as const,
-            content,
-          };
         }
+      }
+
+      // Do not expose model prose until its citations have been checked.
+      // The provider still streams internally; validated text is emitted in
+      // bounded chunks after the complete answer is available.
+      const validatedAnswer =
+        config.enableCitationValidation === false
+          ? fullAnswer
+          : filterUnsupportedClaims(fullAnswer, context.sources);
+      for (let offset = 0; offset < validatedAnswer.length; offset += 128) {
+        yield {
+          type: 'content' as const,
+          content: validatedAnswer.slice(offset, offset + 128),
+        };
       }
 
       // Extract citations after stream completes
       const citationStartTime = Date.now();
-      const citations = citationService.extractCitations(fullAnswer, context);
+      const citations = citationService.extractCitations(validatedAnswer, context);
       const sources = citationService.buildSourceAttribution(context, citations);
       const citationDuration = Date.now() - citationStartTime;
 
@@ -212,7 +226,7 @@ export class AnswerService {
       logger.info(
         {
           query,
-          answerLength: fullAnswer.length,
+          answerLength: validatedAnswer.length,
           totalCitations: citations.totalCitations,
           totalDuration,
         },
@@ -236,7 +250,7 @@ export class AnswerService {
       };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      logger.error({ query, error: errorMessage }, 'Answer streaming failed');
+      logger.error({ error: errorMessage }, 'Answer streaming failed');
       yield {
         type: 'error' as const,
         error: errorMessage,
