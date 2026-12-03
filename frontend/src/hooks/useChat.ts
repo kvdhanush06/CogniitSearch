@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { chatApi, apiClient } from '../api/index.js';
 import type { ChatRequest, ChatResponse, SourceAttribution, StreamChunk } from '../api/index.js';
 import {
@@ -31,6 +31,8 @@ interface UseChatReturn {
    *  the sessionId of the reattached session (existing or newly
    *  initialised from the persisted message). */
   reattach: (conversationId: string, messageId: string) => Promise<string>;
+  /** Stop the active POST stream; the server observes the disconnect. */
+  cancelStream: () => void;
   /** Snapshot of the most recently started or reattached session. */
   active: ActiveChat;
   /** Sources from the most recent done chunk (legacy: kept so the
@@ -55,6 +57,7 @@ export function useChat(): UseChatReturn {
   // The session currently being shown by ChatPage. Updated by
   // startStream/reattach; read by `active`.
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   // -----------------------------------------------------------------
   // Session-scoped subscriptions
@@ -102,6 +105,14 @@ export function useChat(): UseChatReturn {
           if (patch?.sources) setLastSources(patch.sources);
         }
       } catch (err) {
+        if (err && typeof err === 'object' && 'name' in err && err.name === 'AbortError') {
+          store.patchSession(sessionId, {
+            error: 'Research cancelled by you.',
+            isStreaming: false,
+            isComplete: true,
+          });
+          return;
+        }
         const message = err instanceof Error ? err.message : 'Streaming failed';
         store.patchSession(sessionId, { error: message, isStreaming: false, isComplete: true });
         setError(message);
@@ -129,6 +140,8 @@ export function useChat(): UseChatReturn {
       // unknown for new chats; we use a temporary `pending:` prefix
       // and re-key once the backend's conversation chunk lands.
       const tempId = `pending:${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
       useChatSessionStore.getState().initSession({
         sessionId: tempId,
         conversationId: '',
@@ -148,15 +161,20 @@ export function useChat(): UseChatReturn {
       });
 
       try {
-        await consumeStream(tempId, chatApi.chatStream(request));
+        await consumeStream(tempId, chatApi.chatStream(request, controller.signal));
         return tempId;
       } finally {
+        if (abortControllerRef.current === controller) abortControllerRef.current = null;
         setLoading(false);
         setStreaming(false);
       }
     },
     [addMessage, consumeStream, setError, setLoading, setStreaming],
   );
+
+  const cancelStream = useCallback(() => {
+    abortControllerRef.current?.abort();
+  }, []);
 
   const reattach = useCallback(
     async (conversationId: string, messageId: string): Promise<string> => {
@@ -257,6 +275,7 @@ export function useChat(): UseChatReturn {
 
   return {
     startStream,
+    cancelStream,
     reattach,
     active,
     lastSources,

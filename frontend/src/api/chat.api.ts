@@ -157,8 +157,11 @@ export class ChatApiService {
   /**
    * Send chat message with streaming
    */
-  async *chatStream(request: ChatRequest): AsyncIterableIterator<StreamChunk> {
-    for await (const data of apiClient.stream('/chat', { ...request, stream: true })) {
+  async *chatStream(
+    request: ChatRequest,
+    signal?: AbortSignal,
+  ): AsyncIterableIterator<StreamChunk> {
+    for await (const data of apiClient.stream('/chat', { ...request, stream: true }, { signal })) {
       try {
         const parsed: unknown = JSON.parse(data);
         if (isStreamChunk(parsed)) yield parsed;

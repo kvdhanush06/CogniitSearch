@@ -40,7 +40,7 @@ export function ChatPage({
   initialConversationId,
 }: ChatPageProps = {}) {
   const params = useParams<{ id: string }>();
-  const { startStream, reattach, active } = useChat();
+  const { startStream, reattach, cancelStream, active } = useChat();
   const { messages: storeMessages, addMessage, setMessages: setStoreMessages } = useChatStore();
   // Sidebar state lives in the persisted UI store so it survives
   // reloads and route remounts. The previous local useState reset to
@@ -241,7 +241,8 @@ export function ChatPage({
   // the user navigates away — at which point ChatPage's unmount
   // effect (or a future cleanup pass) can evict it.
   useEffect(() => {
-    if (!active.isComplete || !active.sessionId) return;
+    if (!active.isComplete || !active.sessionId || active.error === 'Research cancelled by you.')
+      return;
     if (!active.content) return;
     // Dedup: the store hook in useChat also adds a message; here we
     // only add the assistant one to keep the visible list correct.
@@ -263,6 +264,7 @@ export function ChatPage({
     window.dispatchEvent(new CustomEvent('cogniit:conversations:refresh'));
   }, [
     active.isComplete,
+    active.error,
     active.sessionId,
     active.content,
     active.conversationId,
@@ -365,6 +367,19 @@ export function ChatPage({
               </div>
             )}
 
+            {active.error === 'Research cancelled by you.' && (
+              <div
+                role="status"
+                className="rounded-md border border-border p-3 text-sm text-muted-foreground"
+              >
+                Research cancelled. Any partial answer is shown below and was not saved as a
+                completed answer.
+                {active.content && (
+                  <StreamingResponse content={active.content} sources={active.sources} />
+                )}
+              </div>
+            )}
+
             {!active.isStreaming && active.followUps.length > 0 && (
               <FollowUps
                 questions={active.followUps}
@@ -388,6 +403,7 @@ export function ChatPage({
               filters={searchFilters}
               onFiltersChange={(filters) => setSearchFilters(filters ?? {})}
               disabled={active.isStreaming}
+              onCancel={cancelStream}
               initialValue={initialQuery}
             />
           </div>
