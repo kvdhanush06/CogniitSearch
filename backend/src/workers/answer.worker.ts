@@ -86,12 +86,14 @@ export class AnswerWorker {
 
           let fullAnswer = '';
           const selectedModel = modelRouter.modelFor('primary', model ?? env.GROQ_MODEL);
+          let usedModel = selectedModel;
           for await (const groqChunk of modelRouter.stream({
             messages: promptMessages,
             temperature: temperature ?? env.GROQ_TEMPERATURE,
             maxTokens: maxTokens ?? env.GROQ_MAX_TOKENS,
             stream: true as const,
           }, 'primary', model ?? env.GROQ_MODEL)) {
+            if (groqChunk.model) usedModel = groqChunk.model;
             const delta = groqChunk.choices?.[0]?.delta?.content;
             if (delta) {
               fullAnswer += delta;
@@ -123,7 +125,7 @@ export class AnswerWorker {
               metadata: {
                 followUpDuration: fu.duration,
                 followUpModel: fu.model,
-                model: selectedModel,
+                model: usedModel,
                 streamed: true,
               },
             }),
@@ -131,7 +133,7 @@ export class AnswerWorker {
 
           const result: AnswerJobResult = {
             answer: validatedAnswer,
-            model: selectedModel,
+            model: usedModel,
             usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
             finishReason: 'stop',
             responseTime: 0,
