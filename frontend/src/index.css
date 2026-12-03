@@ -79,18 +79,8 @@
 
   body {
     font-family:
-      -apple-system,
-      BlinkMacSystemFont,
-      'Inter',
-      'Segoe UI',
-      'Roboto',
-      'Oxygen',
-      'Ubuntu',
-      'Cantarell',
-      'Fira Sans',
-      'Droid Sans',
-      'Helvetica Neue',
-      sans-serif;
+      -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu',
+      'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     @apply bg-background text-foreground transition-colors duration-200;
@@ -115,5 +105,35 @@
 
   html.dark .glass {
     @apply bg-gray-950/80;
+  }
+}
+
+@media print {
+  body[data-print-report] * {
+    visibility: hidden !important;
+  }
+
+  body[data-print-report] [data-report-print-target='true'],
+  body[data-print-report] [data-report-print-target='true'] * {
+    visibility: visible !important;
+  }
+
+  body[data-print-report] [data-report-print-target='true'] {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    border: 0 !important;
+    color: #111 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+
+  body[data-print-report] [data-report-print-target='true'] .report-export-controls {
+    display: none !important;
+  }
+
+  body[data-print-report] [data-report-print-target='true'] a {
+    color: #111 !important;
+    text-decoration: underline;
   }
 }
