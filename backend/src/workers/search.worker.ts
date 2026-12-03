@@ -3,7 +3,6 @@ import { defaultWorkerOptions } from '../config/bullmq.js';
 import { logger } from '../config/logger.js';
 import { searchService } from '../services/search.service.js';
 import { queryRewriteService } from '../services/query-rewrite.service.js';
-import { DEFAULT_PIPELINE_CONFIG } from '../services/search.types.js';
 import type { SearchJobData, SearchJobResult } from '../jobs/index.js';
 
 /**
@@ -19,11 +18,11 @@ export class SearchWorker {
     this.worker = new Worker<SearchJobData, SearchJobResult>(
       'search',
       async (job: Job<SearchJobData, SearchJobResult>) => {
-        const { query, userId, maxResults, correlationId, messages } = job.data;
+        const { query, userId, correlationId, messages, mode, searchConfig } = job.data;
         const jobId = job.id ?? 'unknown';
 
         logger.info(
-          { jobId, correlationId, query, attempt: job.attemptsMade },
+          { jobId, correlationId, queryLength: query.length, attempt: job.attemptsMade },
           'Search job started',
         );
 
@@ -31,21 +30,30 @@ export class SearchWorker {
         // BEFORE handing the query to Tinyfish. The search-cache key
         // is built from the query we pass in here, so the rewrite
         // affects both the live call and the cache key.
-        const { rewritten, used, duration: rewriteDuration } = await queryRewriteService.rewrite(
-          query,
-          messages ?? [],
-        );
+        const {
+          rewritten,
+          used,
+          duration: rewriteDuration,
+        } = await queryRewriteService.rewrite(query, messages ?? []);
         if (used) {
           logger.info(
-            { jobId, correlationId, original: query, rewritten, rewriteDuration },
+            {
+              jobId,
+              correlationId,
+              originalLength: query.length,
+              rewrittenLength: rewritten.length,
+              rewriteDuration,
+            },
             'Search query rewritten from conversation context',
           );
         }
 
-        const pipeline = await searchService.executePipeline(rewritten, userId, {
-          ...DEFAULT_PIPELINE_CONFIG,
-          maxSearchResults: maxResults ?? DEFAULT_PIPELINE_CONFIG.maxSearchResults,
-        });
+        const pipeline = await searchService.executePipeline(
+          rewritten,
+          userId,
+          { ...searchConfig, enableCrawl: false },
+          mode,
+        );
 
         const result: SearchJobResult = {
           query,
@@ -63,15 +71,14 @@ export class SearchWorker {
             wordCount: r.wordCount,
           })),
           totalResults: pipeline.metadata.totalResults,
+          maxCrawlPages: pipeline.metadata.config.maxCrawlPages,
+          maxContextSources: pipeline.metadata.config.maxContextSources,
           userId,
           conversationId: job.data.conversationId,
           messageId: job.data.messageId,
           correlationId,
         };
-        logger.info(
-          { jobId, correlationId, ranked: result.ranked.length },
-          'Search job completed',
-        );
+        logger.info({ jobId, correlationId, ranked: result.ranked.length }, 'Search job completed');
         return result;
       },
       {

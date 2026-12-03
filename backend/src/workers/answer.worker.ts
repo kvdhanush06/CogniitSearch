@@ -58,8 +58,17 @@ export class AnswerWorker {
     this.worker = new Worker<AnswerJobData, AnswerJobResult>(
       'answer',
       async (job: Job<AnswerJobData, AnswerJobResult>) => {
-        const { query, context, messages, model, temperature, maxTokens, userId, correlationId } =
-          job.data;
+        const {
+          query,
+          context,
+          messages,
+          mode,
+          model,
+          temperature,
+          maxTokens,
+          userId,
+          correlationId,
+        } = job.data;
         const jobId = job.id ?? 'unknown';
 
         logger.info(
@@ -71,6 +80,7 @@ export class AnswerWorker {
           const promptMessages = buildAnswerMessages({
             query,
             context,
+            mode,
             conversationHistory: messages,
           });
 

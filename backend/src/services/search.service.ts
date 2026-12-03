@@ -10,8 +10,9 @@ import type {
   BuiltContext,
   SearchPipelineConfig,
 } from './search.types.js';
-import { DEFAULT_PIPELINE_CONFIG } from './search.types.js';
+import { DEFAULT_PIPELINE_CONFIG, MODE_PRESETS, SearchMode } from './search.types.js';
 import type { TinyfishSearchParams } from '../integrations/tinyfish/search.types.js';
+import { filterSearchResults, hostMatches } from './search-filtering.js';
 
 export interface SearchPipelineResult {
   query: string;
@@ -30,41 +31,43 @@ export interface SearchPipelineResult {
 }
 
 export class SearchService {
-  /**
-   * Execute the complete search pipeline:
-   * Search → Rank → Crawl → Build Context
-   */
+  /** Execute the complete search pipeline: Search → Rank → Crawl → Build Context */
   async executePipeline(
     query: string,
-    userId: string,
+    _userId: string,
     config: Partial<SearchPipelineConfig> = {},
+    mode?: SearchMode,
   ): Promise<SearchPipelineResult> {
     const totalStartTime = Date.now();
-    const pipelineConfig = { ...DEFAULT_PIPELINE_CONFIG, ...config };
+    const modePreset = mode ? (MODE_PRESETS[mode] ?? {}) : {};
+    const pipelineConfig = { ...DEFAULT_PIPELINE_CONFIG, ...modePreset, ...config };
 
     logger.info(
       {
-        query,
-        userId,
+        queryLength: query.length,
         config: pipelineConfig,
       },
       'Search pipeline started',
     );
 
     // Step 1: Execute search
-    const { searchResults, duration: searchDuration } = await this.executeSearch(query, pipelineConfig);
+    const { searchResults, duration: searchDuration } = await this.executeSearch(
+      query,
+      pipelineConfig,
+    );
 
     if (searchResults.length === 0) {
-      logger.warn({ query }, 'No search results found');
+      logger.warn({ queryLength: query.length }, 'No search results found');
       return this.buildEmptyResult(query, pipelineConfig, totalStartTime);
     }
 
     // Step 2: Rank results
-    const { rankedResults, duration: rankingDuration } = this.executeRanking(
+    let { rankedResults, duration: rankingDuration } = this.executeRanking(
       searchResults,
       query,
       pipelineConfig,
     );
+    rankedResults = filterSearchResults(rankedResults, pipelineConfig);
 
     // Step 3: Crawl top pages (if enabled)
     let crawledPages = new Map<string, CrawledPage>();
@@ -115,7 +118,6 @@ export class SearchService {
 
     logger.info(
       {
-        query,
         totalDuration,
         resultCount: rankedResults.length,
         crawledCount: crawledPages.size,
@@ -127,37 +129,40 @@ export class SearchService {
     return result;
   }
 
-  /**
-   * Step 1: Execute search via Tinyfish (with search-cache).
-   *
-   * Search results are cached in Redis with a content-hash key derived
-   * from the normalized query + freshness preference. Same query inside
-   * the TTL window returns instantly without a Tinyfish call.
-   */
+  /** Step 1: Execute search via Tinyfish (with search-cache). */
   private async executeSearch(
     query: string,
     config: SearchPipelineConfig,
   ): Promise<{ searchResults: Array<any>; duration: number; fromCache: boolean }> {
     const startTime = Date.now();
-    const cacheKey = [query.trim().toLowerCase(), String(config.maxSearchResults)];
+    const providerQuery = config.domain ? `${query} site:${config.domain}` : query;
+    const cacheKey = [
+      providerQuery.trim().toLowerCase(),
+      String(config.maxSearchResults),
+      config.language,
+      config.region ?? config.country,
+      config.freshness,
+      config.dateFrom,
+      config.dateTo,
+      config.contentType,
+      config.sourceType,
+    ].filter((part): part is string => typeof part === 'string');
 
     try {
-      const response = await cacheService.getOrSet(
-        'search',
-        cacheKey,
-        async () => {
-          const params: TinyfishSearchParams = {
-            query,
-            maxResults: config.maxSearchResults,
-          };
-          return tinyfishSearchClient.search(params);
-        },
-      );
+      const response = await cacheService.getOrSet('search', cacheKey, async () => {
+        const params: TinyfishSearchParams = {
+          query: providerQuery,
+          maxResults: config.maxSearchResults,
+          language: config.language,
+          region: config.region ?? config.country,
+        };
+        return tinyfishSearchClient.search(params);
+      });
 
       const duration = Date.now() - startTime;
       logger.debug(
         {
-          query,
+          queryLength: query.length,
           resultCount: response.results.length,
           totalResults: response.totalResults,
           duration,
@@ -168,11 +173,12 @@ export class SearchService {
       return { searchResults: response.results, duration, fromCache: false };
     } catch (error) {
       const duration = Date.now() - startTime;
-      const errorMessage = error instanceof TinyfishSearchError ? error.message : 'Unknown search error';
+      const errorMessage =
+        error instanceof TinyfishSearchError ? error.message : 'Unknown search error';
 
       logger.error(
         {
-          query,
+          queryLength: query.length,
           error: errorMessage,
           status: (error as TinyfishSearchError).status,
           duration,
@@ -184,9 +190,7 @@ export class SearchService {
     }
   }
 
-  /**
-   * Step 2: Rank search results
-   */
+  /** Step 2: Rank search results */
   private executeRanking(
     searchResults: Array<any>,
     query: string,
@@ -194,10 +198,25 @@ export class SearchService {
   ): { rankedResults: RankedResult[]; duration: number } {
     const startTime = Date.now();
 
-    const rankedResults = rankingService.rankSearchResults(searchResults, query, {
+    const scored = rankingService.rankSearchResults(searchResults, query, {
       relevance: config.relevanceWeight,
       quality: config.qualityWeight,
       freshness: config.freshnessWeight,
+    });
+
+    const rankedResults = scored.map((result) => {
+      let resultHost = result.domain.toLowerCase();
+      try {
+        resultHost = new URL(result.url).hostname.toLowerCase();
+      } catch {
+        // Keep the provider's host fallback for the public ranking only.
+      }
+      const matchedBoost = Object.entries(config.domainBoosts).find(([domain]) =>
+        hostMatches(resultHost, domain.toLowerCase()),
+      )?.[1];
+      return matchedBoost
+        ? { ...result, finalScore: Math.min(1, result.finalScore * matchedBoost) }
+        : result;
     });
 
     // Filter by minimum score
@@ -223,9 +242,7 @@ export class SearchService {
     };
   }
 
-  /**
-   * Step 3: Crawl top-ranked pages
-   */
+  /** Step 3: Crawl top-ranked pages */
   private async executeCrawl(
     rankedResults: RankedResult[],
     config: SearchPipelineConfig,
@@ -237,10 +254,7 @@ export class SearchService {
     const startTime = Date.now();
 
     // Crawl pages
-    const crawledPages = await retrievalService.crawlPages(
-      rankedResults,
-      config.maxCrawlPages,
-    );
+    const crawledPages = await retrievalService.crawlPages(rankedResults, config.maxCrawlPages);
 
     // Build crawl responses map for ranking enhancement
     const crawlResponses = new Map<string, any>();
@@ -272,9 +286,7 @@ export class SearchService {
     };
   }
 
-  /**
-   * Step 4: Build context from crawled pages
-   */
+  /** Step 4: Build context from crawled pages */
   private executeContextBuild(
     query: string,
     crawledPages: Map<string, CrawledPage>,
@@ -319,9 +331,7 @@ export class SearchService {
     };
   }
 
-  /**
-   * Build empty result when no search results found
-   */
+  /** Build empty result when no search results found */
   private buildEmptyResult(
     query: string,
     config: SearchPipelineConfig,

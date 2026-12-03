@@ -8,6 +8,8 @@ import { logger } from '../config/logger.js';
 import type { RankedResult, CrawledPage, BuiltContext } from './search.types.js';
 import { isBlockedIpAddress, isSafeCrawlUrl } from './url-safety.js';
 import { extractPageContent } from './page-extractor.js';
+import { sourceCategory } from './search-filtering.js';
+import { fileAnalysisService } from './file-analysis.service.js';
 
 const MAX_CRAWL_BYTES = 2 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
@@ -132,6 +134,7 @@ async function fetchPublicPage(rawUrl: string): Promise<CrawledPage> {
     }
     const mime = response.contentType?.split(';', 1)[0]?.trim().toLowerCase();
     if (
+      mime !== 'application/pdf' &&
       mime !== 'text/html' &&
       mime !== 'application/xhtml+xml' &&
       mime !== 'text/plain' &&
@@ -140,17 +143,38 @@ async function fetchPublicPage(rawUrl: string): Promise<CrawledPage> {
       throw new Error('Unsupported crawl content type');
     }
 
-    const text = response.body.toString('utf8');
-    const extracted =
-      mime === 'text/html' || mime === 'application/xhtml+xml'
-        ? extractPageContent(text, current.href)
-        : {
-            title: current.hostname,
-            content: text.slice(0, 100_000),
-            markdown: text.slice(0, 100_000),
-            metadata: { wordCount: text.trim() ? text.trim().split(/\s+/).length : 0 },
-            links: [],
-          };
+    let extracted: Omit<CrawledPage, 'url'>;
+    if (mime === 'application/pdf') {
+      const filename = current.pathname.split('/').filter(Boolean).at(-1) ?? 'source.pdf';
+      const pdfName = filename.toLowerCase().endsWith('.pdf') ? filename : `${filename}.pdf`;
+      const analysis = await fileAnalysisService.analyzeFile(
+        response.body,
+        pdfName,
+        'application/pdf',
+      );
+      extracted = {
+        title: pdfName.replace(/\.pdf$/i, '') || current.hostname,
+        content: analysis.document.text,
+        markdown: analysis.document.text,
+        metadata: {
+          publishedDate: undefined,
+          wordCount: analysis.document.wordCount,
+        },
+        links: [],
+      };
+    } else {
+      const text = response.body.toString('utf8');
+      extracted =
+        mime === 'text/html' || mime === 'application/xhtml+xml'
+          ? extractPageContent(text, current.href)
+          : {
+              title: current.hostname,
+              content: text.slice(0, 100_000),
+              markdown: text.slice(0, 100_000),
+              metadata: { wordCount: text.trim() ? text.trim().split(/\s+/).length : 0 },
+              links: [],
+            };
+    }
     return { url: current.href, ...extracted };
   }
   throw new Error('Crawl redirect limit exceeded');
@@ -205,6 +229,9 @@ export class RetrievalService {
             title: page.title,
             content: page.markdown || page.content,
             relevanceScore: result.finalScore,
+            domain: new URL(page.url).hostname,
+            publishedDate: result.publishedDate ?? page.metadata.publishedDate,
+            sourceType: sourceCategory(page.url),
           },
         ];
       });

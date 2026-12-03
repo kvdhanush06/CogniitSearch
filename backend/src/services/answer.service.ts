@@ -9,6 +9,7 @@ import { citationService } from './citation.service.js';
 import { filterUnsupportedClaims } from './citation-validation.js';
 import { buildAnswerMessages } from './prompts/answer.prompt.js';
 import type { BuiltContext } from './search.types.js';
+import type { SearchMode } from './search.types.js';
 import { SourceType, type CitationAnalysis, type SourceAttribution } from './citation.service.js';
 
 export interface AnswerEngineConfig {
@@ -17,6 +18,7 @@ export interface AnswerEngineConfig {
   maxTokens?: number;
   enableStreaming?: boolean;
   enableCitationValidation?: boolean;
+  mode?: SearchMode;
 }
 
 export interface AnswerResult {
@@ -79,6 +81,7 @@ export class AnswerService {
     const messages = buildAnswerMessages({
       query,
       context,
+      mode: config.mode,
       conversationHistory,
     });
 
@@ -171,6 +174,7 @@ export class AnswerService {
     const messages = buildAnswerMessages({
       query,
       context,
+      mode: config.mode,
       conversationHistory,
     });
 

@@ -14,6 +14,9 @@ export type {
   SearchResult,
   SearchContext,
   SearchResponse,
+  SearchMode,
+  SearchSourceType,
+  SearchOptions,
 } from './types.js';
 
 export type {

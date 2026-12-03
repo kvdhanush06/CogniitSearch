@@ -8,36 +8,45 @@ import { answerService } from '../services/answer.service.js';
 import { Orchestrator } from '../services/orchestrator.service.js';
 import { followUpsService } from '../services/followups.service.js';
 import { titleService } from '../services/title.service.js';
-import { conversationRepository, messageRepository, userRepository } from '../repositories/index.js';
+import {
+  conversationRepository,
+  messageRepository,
+  userRepository,
+} from '../repositories/index.js';
 import type { ChatRequest } from '../controllers/validators/index.js';
+import type { SearchMode, SearchPipelineConfig } from '../services/search.types.js';
 
 export async function chat(req: Request, res: Response): Promise<void> {
   try {
-    const {
-      query,
-      conversationId,
-      model,
-      temperature,
-      maxTokens,
-      stream,
-      messages,
-    } = req.body as ChatRequest;
+    const request = req.body as ChatRequest;
+    const { query, conversationId, model, temperature, maxTokens, stream, messages, mode } =
+      request;
     // Never accept a client-controlled identity header for authorization,
     // persistence, rate limiting, or ownership decisions.
     const userId = req.user?.id ?? 'anonymous';
+    const searchConfig = searchConfigFromRequest(request);
 
-    logger.info({ query, userId, stream, useBullMQ: env.USE_BULLMQ }, 'Chat request received');
+    logger.info(
+      { queryLength: query.length, userId, stream, useBullMQ: env.USE_BULLMQ },
+      'Chat request received',
+    );
 
     if (conversationId && userId === 'anonymous') {
       res.status(StatusCodes.UNAUTHORIZED).json({
         success: false,
-        error: { message: 'Authentication required for existing conversations', code: 'UNAUTHENTICATED' },
+        error: {
+          message: 'Authentication required for existing conversations',
+          code: 'UNAUTHENTICATED',
+        },
       });
       return;
     }
 
     if (conversationId && userId !== 'anonymous') {
-      const ownedConversation = await conversationRepository.findByIdForUser(conversationId, userId);
+      const ownedConversation = await conversationRepository.findByIdForUser(
+        conversationId,
+        userId,
+      );
       if (!ownedConversation) {
         res.status(StatusCodes.NOT_FOUND).json({
           success: false,
@@ -48,11 +57,11 @@ export async function chat(req: Request, res: Response): Promise<void> {
     }
 
     if (stream === false) {
-      const searchResult = await searchService.executePipeline(query, userId);
+      const searchResult = await searchService.executePipeline(query, userId, searchConfig, mode);
       const answer = await answerService.generateAnswer(
         query,
         searchResult.context,
-        { model, temperature, maxTokens, enableCitationValidation: true },
+        { model, temperature, maxTokens, enableCitationValidation: true, mode },
         messages,
       );
       const fu = await followUpsService
@@ -95,6 +104,8 @@ export async function chat(req: Request, res: Response): Promise<void> {
         model,
         temperature,
         maxTokens,
+        mode,
+        searchConfig,
       });
     } else {
       await runSyncPipeline({
@@ -107,10 +118,15 @@ export async function chat(req: Request, res: Response): Promise<void> {
         maxTokens,
         messages,
         conversationId,
+        mode,
+        searchConfig,
       });
     }
   } catch (error) {
-    logger.error({ err: error instanceof Error ? error.message : String(error) }, 'Chat request failed');
+    logger.error(
+      { err: error instanceof Error ? error.message : String(error) },
+      'Chat request failed',
+    );
     if (res.headersSent) {
       res.write(`data: ${JSON.stringify({ type: 'error', error: 'Chat failed' })}\n\n`);
       res.end();
@@ -132,8 +148,21 @@ async function runAsyncPipeline(opts: {
   model?: string;
   temperature?: number;
   maxTokens?: number;
+  mode?: SearchMode;
+  searchConfig?: Partial<SearchPipelineConfig>;
 }): Promise<void> {
-  const { res, write, userId, query, conversationId, model, temperature, maxTokens } = opts;
+  const {
+    res,
+    write,
+    userId,
+    query,
+    conversationId,
+    model,
+    temperature,
+    maxTokens,
+    mode,
+    searchConfig,
+  } = opts;
 
   let convId = conversationId;
   try {
@@ -180,7 +209,11 @@ async function runAsyncPipeline(opts: {
 
   let streamedAnswer = '';
   const writeAndCapture = (payload: unknown): void => {
-    if (payload && typeof payload === 'object' && (payload as { type?: string }).type === 'content') {
+    if (
+      payload &&
+      typeof payload === 'object' &&
+      (payload as { type?: string }).type === 'content'
+    ) {
       const content = (payload as { content?: string }).content;
       if (typeof content === 'string') streamedAnswer += content;
     }
@@ -211,18 +244,25 @@ async function runAsyncPipeline(opts: {
     }
   });
 
-  await orchestrator.run({
-    userId,
-    query,
-    conversationId: convId,
-    messageId: (opts as { _userMessageId?: string })._userMessageId,
-    model,
-    temperature,
-    maxTokens,
-    messages: conversationHistory,
-  }).catch((err) => {
-    logger.error({ err: err instanceof Error ? err.message : String(err) }, 'Orchestrator.run failed');
-  });
+  await orchestrator
+    .run({
+      userId,
+      query,
+      conversationId: convId,
+      messageId: (opts as { _userMessageId?: string })._userMessageId,
+      model,
+      temperature,
+      maxTokens,
+      mode,
+      searchConfig,
+      messages: conversationHistory,
+    })
+    .catch((err) => {
+      logger.error(
+        { err: err instanceof Error ? err.message : String(err) },
+        'Orchestrator.run failed',
+      );
+    });
   res.end();
 }
 
@@ -236,8 +276,22 @@ async function runSyncPipeline(opts: {
   maxTokens?: number;
   messages?: ChatRequest['messages'];
   conversationId?: string;
+  mode?: SearchMode;
+  searchConfig?: Partial<SearchPipelineConfig>;
 }): Promise<void> {
-  const { res, write, userId, query, model, temperature, maxTokens, messages, conversationId } = opts;
+  const {
+    res,
+    write,
+    userId,
+    query,
+    model,
+    temperature,
+    maxTokens,
+    messages,
+    conversationId,
+    mode,
+    searchConfig,
+  } = opts;
 
   let convId = conversationId;
   try {
@@ -249,19 +303,31 @@ async function runSyncPipeline(opts: {
 
   try {
     write({ type: 'progress', stage: 'search', message: 'Searching the web…', ratio: 0 });
-    const pipeline = await searchService.executePipeline(query, userId);
-    write({ type: 'progress', stage: 'rank', message: `Found ${pipeline.rankedResults.length} sources`, count: pipeline.rankedResults.length, ratio: 0.2 });
+    const pipeline = await searchService.executePipeline(query, userId, searchConfig, mode);
+    write({
+      type: 'progress',
+      stage: 'rank',
+      message: `Found ${pipeline.rankedResults.length} sources`,
+      count: pipeline.rankedResults.length,
+      ratio: 0.2,
+    });
     write({ type: 'progress', stage: 'context', message: 'Composing context…', ratio: 0.4 });
 
     let fullAnswer = '';
     write({ type: 'progress', stage: 'answer', message: 'Generating answer…', ratio: 0.6 });
-    for await (const chunk of answerService.generateAnswerStream(query, pipeline.context, {
-      model,
-      temperature,
-      maxTokens,
-      enableStreaming: true,
-      enableCitationValidation: true,
-    }, messages)) {
+    for await (const chunk of answerService.generateAnswerStream(
+      query,
+      pipeline.context,
+      {
+        model,
+        temperature,
+        maxTokens,
+        enableStreaming: true,
+        enableCitationValidation: true,
+        mode,
+      },
+      messages,
+    )) {
       if (chunk.type === 'content' && chunk.content) {
         fullAnswer += chunk.content;
         write({ type: 'content', content: chunk.content });
@@ -284,12 +350,20 @@ async function runSyncPipeline(opts: {
 
     if (convId) {
       try {
-        await messageRepository.createForUser(userId, { conversation_id: convId, role: 'user', content: query });
+        await messageRepository.createForUser(userId, {
+          conversation_id: convId,
+          role: 'user',
+          content: query,
+        });
         await messageRepository.createForUser(userId, {
           conversation_id: convId,
           role: 'assistant',
           content: fullAnswer,
-          sources: pipeline.context.sources.map((s) => ({ url: s.url, title: s.title, snippet: '' })),
+          sources: pipeline.context.sources.map((s) => ({
+            url: s.url,
+            title: s.title,
+            snippet: '',
+          })),
           model: env.GROQ_MODEL,
         });
       } catch (err) {
@@ -305,7 +379,43 @@ async function runSyncPipeline(opts: {
   }
 }
 
-async function ensureConversation(opts: { existingId?: string; userId: string; query: string }): Promise<string | undefined> {
+function searchConfigFromRequest(request: ChatRequest): Partial<SearchPipelineConfig> {
+  const {
+    maxResults,
+    enableCrawl,
+    enableRanking,
+    dateFrom,
+    dateTo,
+    domain,
+    sourceType,
+    language,
+    contentType,
+    country,
+    region,
+    freshness,
+  } = request;
+
+  return {
+    ...(maxResults !== undefined && { maxSearchResults: maxResults }),
+    ...(enableCrawl !== undefined && { enableCrawl }),
+    ...(enableRanking !== undefined && { enableRanking }),
+    dateFrom,
+    dateTo,
+    domain,
+    sourceType,
+    language,
+    contentType,
+    country,
+    region,
+    freshness,
+  };
+}
+
+async function ensureConversation(opts: {
+  existingId?: string;
+  userId: string;
+  query: string;
+}): Promise<string | undefined> {
   if (opts.existingId) {
     if (opts.userId === 'anonymous') return undefined;
     const existing = await conversationRepository.findByIdForUser(opts.existingId, opts.userId);

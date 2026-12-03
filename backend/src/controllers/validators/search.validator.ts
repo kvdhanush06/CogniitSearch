@@ -2,27 +2,44 @@ import { z } from 'zod';
 
 export const strictObject = <T extends z.ZodRawShape>(shape: T) => z.object(shape).strict();
 
-export const searchRequestSchema = strictObject({
-  query: z.string().trim().min(1, 'Query is required').max(500, 'Query too long'),
+const isoDate = z.string().refine((value) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}, 'Use a valid ISO date (YYYY-MM-DD)');
+
+const searchOptionsShape = {
+  mode: z.enum(['quick', 'deep', 'technical', 'academic', 'news', 'developer']).optional(),
   maxResults: z.number().int().min(1).max(50).optional(),
-  /** Date range filters (ISO date strings) */
-  dateFrom: z.string().trim().optional(),
-  dateTo: z.string().trim().optional(),
-  /** Domain filtering (e.g., 'github.com', 'arxiv.org') */
-  domain: z.string().trim().max(100).optional(),
-  /** Source type filter (article, paper, news, blog, etc.) */
-  sourceType: z.string().trim().max(50).optional(),
-  /** Language filter (ISO 639-1 code, e.g., 'en', 'fr', 'de') */
-  language: z.string().trim().max(10).optional(),
-  /** Content type filter (web, pdf, article, paper, news, etc.) */
-  contentType: z.string().trim().max(50).optional(),
-  /** Country/region filter (ISO 3166-1 alpha-2, e.g., 'US', 'GB', 'DE') */
-  country: z.string().trim().max(10).optional(),
-  /** Standard safe search and crawl options */
-  safeSearch: z.boolean().optional(),
+  dateFrom: isoDate.optional(),
+  dateTo: isoDate.optional(),
+  domain: z
+    .string()
+    .trim()
+    .max(253)
+    .regex(/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i)
+    .optional(),
+  sourceType: z.enum(['paper', 'news', 'docs', 'web']).optional(),
+  language: z
+    .string()
+    .trim()
+    .regex(/^[a-z]{2}(?:-[A-Za-z0-9]{2,8})?$/i)
+    .optional(),
+  contentType: z.enum(['web', 'pdf']).optional(),
+  country: z
+    .string()
+    .trim()
+    .regex(/^[A-Z]{2}$/i)
+    .optional(),
+  region: z.string().trim().max(80).optional(),
   freshness: z.enum(['day', 'week', 'month', 'none']).optional(),
   enableCrawl: z.boolean().optional(),
   enableRanking: z.boolean().optional(),
+};
+
+export const searchRequestSchema = strictObject({
+  query: z.string().trim().min(1, 'Query is required').max(500, 'Query too long'),
+  ...searchOptionsShape,
 });
 
 export type SearchRequest = z.infer<typeof searchRequestSchema>;
@@ -34,6 +51,7 @@ export const chatMessageSchema = strictObject({
 
 export const chatRequestSchema = strictObject({
   query: z.string().trim().min(1, 'Query is required').max(500, 'Query too long'),
+  ...searchOptionsShape,
   conversationId: z.string().uuid().optional(),
   model: z.string().trim().min(1).max(100).optional(),
   temperature: z.number().min(0).max(2).optional(),

@@ -1,4 +1,6 @@
 // Base job data interface
+import type { SearchMode, SearchPipelineConfig } from '../services/search.types.js';
+
 export interface BaseJobData {
   userId: string;
   conversationId?: string;
@@ -10,11 +12,8 @@ export interface BaseJobData {
 // Search job interfaces
 export interface SearchJobData extends BaseJobData {
   query: string;
-  maxResults?: number;
-  language?: string;
-  region?: string;
-  safeSearch?: boolean;
-  freshness?: 'day' | 'week' | 'month' | 'none';
+  mode?: SearchMode;
+  searchConfig?: Partial<SearchPipelineConfig>;
   /**
    * Recent user/assistant turns (oldest first) for this conversation.
    * The search worker uses them to rewrite the query so the search engine
@@ -44,6 +43,8 @@ export interface SearchJobResult {
   query: string;
   ranked: SearchJobRanked[];
   totalResults: number;
+  maxCrawlPages: number;
+  maxContextSources: number;
   userId: string;
   conversationId?: string;
   messageId?: string;
@@ -80,6 +81,7 @@ export interface CrawlJobResult {
 // Answer job interfaces
 export interface AnswerJobData extends BaseJobData {
   query: string;
+  mode?: SearchMode;
   context: import('../services/search.types.js').BuiltContext;
   messages?: Array<{
     role: 'system' | 'user' | 'assistant';

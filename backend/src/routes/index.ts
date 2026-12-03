@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import { z } from 'zod';
 import {
   search,
   chat,
@@ -42,11 +41,13 @@ import {
   conversationSearchSchema,
   conversationBranchSchema,
   conversationDuplicateSchema,
-  strictObject,
 } from '../controllers/validators/index.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
 import { rateLimit } from '../middleware/rateLimit.middleware.js';
-import { uploadSingleDocument, uploadTwoDocuments } from '../middleware/document-upload.middleware.js';
+import {
+  uploadSingleDocument,
+  uploadTwoDocuments,
+} from '../middleware/document-upload.middleware.js';
 
 const router: Router = Router();
 
@@ -59,21 +60,15 @@ router.get('/auth/me', requireAuth, me);
 
 router.post('/search', rateLimit, validateBody(searchRequestSchema), search);
 
-// Apply filter schema for query parameters
-const searchFilterSchema = strictObject({
-  dateFrom: z.string().trim().optional(),
-  dateTo: z.string().trim().optional(),
-  domain: z.string().trim().max(100).optional(),
-  sourceType: z.string().trim().max(50).optional(),
-  language: z.string().trim().max(10).optional(),
-  contentType: z.string().trim().max(50).optional(),
-  country: z.string().trim().max(10).optional(),
-});
-
-// Filter query parameters (optional, passed as query string)
-router.get('/search/filters', rateLimit, validateQuery(searchFilterSchema), async (req, res) => {
-  const { dateFrom, dateTo, domain, sourceType, language, contentType, country } = req.query;
-  res.json({ filters: { dateFrom, dateTo, domain, sourceType, language, contentType, country } });
+router.get('/search/filters', rateLimit, (_req, res) => {
+  res.json({
+    filters: {
+      modes: ['quick', 'deep', 'technical', 'academic', 'news', 'developer'],
+      sourceTypes: ['paper', 'news', 'docs', 'web'],
+      contentTypes: ['web', 'pdf'],
+      freshness: ['day', 'week', 'month', 'none'],
+    },
+  });
 });
 router.post('/chat', rateLimit, validateBody(chatRequestSchema), chat);
 
@@ -168,7 +163,13 @@ router.get(
 
 router.post('/file-analysis/upload', requireAuth, rateLimit, uploadSingleDocument, uploadDocument);
 router.post('/file-analysis/summary', requireAuth, rateLimit, uploadSingleDocument, getSummary);
-router.post('/file-analysis/key-points', requireAuth, rateLimit, uploadSingleDocument, getKeyPoints);
+router.post(
+  '/file-analysis/key-points',
+  requireAuth,
+  rateLimit,
+  uploadSingleDocument,
+  getKeyPoints,
+);
 router.post('/file-analysis/compare', requireAuth, rateLimit, uploadTwoDocuments, compareDocuments);
 router.post('/file-analysis/ask', requireAuth, rateLimit, uploadSingleDocument, answerFromDocument);
 

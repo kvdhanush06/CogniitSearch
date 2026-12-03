@@ -23,11 +23,21 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: true,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom', 'react-router-dom'],
-          axios: ['axios'],
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react-vendor',
+              test: /node_modules[\\/](@?react|react-dom|react-router-dom)([\\/]|$)/,
+              priority: 20,
+            },
+            {
+              name: 'axios',
+              test: /node_modules[\\/]axios([\\/]|$)/,
+              priority: 10,
+            },
+          ],
         },
       },
     },
