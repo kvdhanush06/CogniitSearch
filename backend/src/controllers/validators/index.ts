@@ -23,6 +23,14 @@ export {
   errorResponseSchema,
   strictObject,
 } from './search.validator.js';
+export {
+  sourceCollectionCreateSchema,
+  sourceCollectionUpdateSchema,
+  sourceCollectionItemCreateSchema,
+  sourceCollectionProjectSourceImportSchema,
+  sourceCollectionParamsSchema,
+  sourceCollectionItemParamsSchema,
+} from './source-collection.validator.js';
 export type {
   SearchRequest,
   ChatRequest,
