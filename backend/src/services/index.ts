@@ -12,7 +12,17 @@ export { RetrievalService, retrievalService } from './retrieval.service.js';
 export { AnswerService, answerService } from './answer.service.js';
 export type { AnswerResult, AnswerEngineConfig, StreamChunk } from './answer.service.js';
 
+// File analysis service
+export { FileAnalysisService, fileAnalysisService } from './file-analysis.service.js';
+export type {
+  ParsedDocument,
+  FileValidationError,
+  FileAnalysisResult,
+  FileAnalysisServiceMethods,
+} from './file-analysis.service.js';
+
 // Citation service
+
 export { CitationService, citationService } from './citation.service.js';
 export type { Citation, CitationAnalysis, SourceAttribution } from './citation.service.js';
 
