@@ -16,7 +16,9 @@ const envSchema = z.object({
 
   SUPABASE_URL: z.string().url({ message: 'SUPABASE_URL must be a valid URL' }),
   SUPABASE_ANON_KEY: z.string().min(1, { message: 'SUPABASE_ANON_KEY is required' }),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1, { message: 'SUPABASE_SERVICE_ROLE_KEY is required' }),
+  SUPABASE_SERVICE_ROLE_KEY: z
+    .string()
+    .min(1, { message: 'SUPABASE_SERVICE_ROLE_KEY is required' }),
   SUPABASE_JWT_SECRET: z.string().min(1, { message: 'SUPABASE_JWT_SECRET is required' }),
 
   GROQ_API_KEY: z.string().min(1, { message: 'GROQ_API_KEY is required' }),
@@ -40,7 +42,10 @@ const envSchema = z.object({
 
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   LOG_FORMAT: z.enum(['pretty', 'json']).default('pretty'),
-  LOG_FILE_ENABLED: z.string().default('false').transform((val: string) => val === 'true'),
+  LOG_FILE_ENABLED: z
+    .string()
+    .default('false')
+    .transform((val: string) => val === 'true'),
   LOG_FILE_PATH: z.string().default('./logs/app.log'),
 
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
@@ -51,20 +56,35 @@ const envSchema = z.object({
   RATE_LIMIT_REFILL_PER_HOUR: z.coerce.number().int().positive().default(100),
 
   CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),
-  CORS_CREDENTIALS: z.string().default('true').transform((val: string) => val === 'true'),
+  CORS_CREDENTIALS: z
+    .string()
+    .default('true')
+    .transform((val: string) => val === 'true'),
 
   BULLMQ_DEFAULT_ATTEMPTS: z.coerce.number().int().positive().default(3),
   BULLMQ_BACKOFF_TYPE: z.enum(['exponential', 'fixed']).default('exponential'),
   BULLMQ_BACKOFF_DELAY: z.coerce.number().int().positive().default(1000),
-  USE_BULLMQ: z.string().default('true').transform((val: string) => val === 'true'),
+  USE_BULLMQ: z
+    .string()
+    .default('true')
+    .transform((val: string) => val === 'true'),
 
   SESSION_SECRET: z.string().min(32, { message: 'SESSION_SECRET must be at least 32 characters' }),
-  GOOGLE_OAUTH_REDIRECT_URI: z.string().url({ message: 'GOOGLE_OAUTH_REDIRECT_URI must be a valid URL' }),
+  GOOGLE_OAUTH_REDIRECT_URI: z
+    .string()
+    .url({ message: 'GOOGLE_OAUTH_REDIRECT_URI must be a valid URL' }),
   FRONTEND_PUBLIC_URL: z.string().url({ message: 'FRONTEND_PUBLIC_URL must be a valid URL' }),
   COOKIE_DOMAIN: z.string().default(''),
-  COOKIE_SECURE: z.string().default('true').transform((val: string) => val === 'true'),
+  COOKIE_SECURE: z
+    .string()
+    .default('true')
+    .transform((val: string) => val === 'true'),
   COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
-  COOKIE_MAX_AGE_MS: z.coerce.number().int().positive().default(60 * 60 * 24 * 7 * 1000),
+  COOKIE_MAX_AGE_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(60 * 60 * 24 * 7 * 1000),
   SESSION_COOKIE_NAME: z.string().min(1).default('sb-session'),
 });
 
@@ -76,7 +96,9 @@ function validateEnv(): Env {
     const formatted = result.error.issues
       .map((issue) => `  - ${issue.path.join('.')}: ${issue.message}`)
       .join('\n');
-    throw new Error(`❌ Environment validation failed:\n${formatted}\n\nPlease check your .env file against .env.example.`);
+    throw new Error(
+      `❌ Environment validation failed:\n${formatted}\n\nPlease check your .env file against .env.example.`,
+    );
   }
   return result.data;
 }

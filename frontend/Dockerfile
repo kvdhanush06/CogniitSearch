@@ -5,7 +5,7 @@
 #   1. deps    — install all dependencies (needed for the Vite build)
 #   2. build   — type-check and bundle the SPA with Vite
 #   3. runtime — tiny `nginx:alpine` serving the static dist/ with a small
-#                server config that reverse-proxies /api/* to the backend.
+#                server config for static assets and SPA navigation.
 #
 # In the Linode deploy, the host nginx terminates TLS and forwards /api/* to
 # the backend container; this in-container nginx just serves the SPA.

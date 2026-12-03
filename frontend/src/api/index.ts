@@ -7,6 +7,15 @@ export { searchApi, SearchApiService } from './search.api.js';
 export { chatApi, ChatApiService } from './chat.api.js';
 export { conversationApi, ConversationApiService } from './conversation.api.js';
 export { conversationsApi, ConversationListService } from './conversations.api.js';
+export { researchProjectApi, ResearchProjectApi } from './research-project.api.js';
+export type {
+  ResearchProject,
+  ResearchProjectDetail,
+  ProjectNote,
+  ProjectSource,
+  ProjectConversation,
+  ProjectReport,
+} from './research-project.api.js';
 
 // Types
 export type {

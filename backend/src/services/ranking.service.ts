@@ -80,8 +80,7 @@ export class RankingService {
         hasContent,
         qualityScore,
         // Recalculate final score with updated quality
-        finalScore:
-          result.relevanceScore * 0.5 + qualityScore * 0.3 + result.freshnessScore * 0.2,
+        finalScore: result.relevanceScore * 0.5 + qualityScore * 0.3 + result.freshnessScore * 0.2,
       };
     });
   }
@@ -102,7 +101,10 @@ export class RankingService {
    * Calculate query relevance score
    */
   private calculateRelevanceScore(result: TinyfishSearchResult, query: string): number {
-    const queryTerms = query.toLowerCase().split(/\s+/).filter((t) => t.length > 2);
+    const queryTerms = query
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((t) => t.length > 2);
     if (queryTerms.length === 0) return 0.5;
 
     const title = result.title.toLowerCase();

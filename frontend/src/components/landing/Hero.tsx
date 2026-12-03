@@ -20,7 +20,7 @@ export function Hero() {
   const submit = (raw: string) => {
     const trimmed = raw.trim();
     if (!trimmed) return;
-    navigate(buildChatUrl(trimmed));
+    void navigate(buildChatUrl(trimmed));
   };
 
   const onSubmit = (e: FormEvent) => {
@@ -64,9 +64,8 @@ export function Hero() {
           className="mx-auto mt-5 max-w-2xl animate-fade-up text-base leading-relaxed text-gray-600 dark:text-gray-400 sm:text-lg"
           style={{ animationDelay: '160ms' }}
         >
-          CogniitSearch searches the web, crawls the most relevant pages, and
-          synthesizes a comprehensive, cited answer — streamed to you in real
-          time.
+          CogniitSearch searches the web, crawls the most relevant pages, and synthesizes a
+          comprehensive, cited answer — streamed to you in real time.
         </p>
 
         {/* Search input */}
@@ -114,7 +113,7 @@ export function Hero() {
         >
           <button
             type="button"
-            onClick={() => navigate('/chat')}
+            onClick={() => void navigate('/chat')}
             className="group inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white/70 px-3 py-1.5 text-xs font-medium text-gray-700 transition-all hover:-translate-y-0.5 hover:border-fuchsia-300 hover:bg-fuchsia-50 hover:text-fuchsia-700 dark:border-gray-800 dark:bg-gray-900/70 dark:text-gray-300 dark:hover:border-fuchsia-700 dark:hover:bg-fuchsia-950/30 dark:hover:text-fuchsia-300"
           >
             <MessageSquareIcon className="h-3.5 w-3.5" />

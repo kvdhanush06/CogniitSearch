@@ -31,7 +31,10 @@ export class ConversationApiService {
   /**
    * List user conversations
    */
-  async listConversations(page = 1, limit = 20): Promise<{
+  async listConversations(
+    page = 1,
+    limit = 20,
+  ): Promise<{
     conversations: Conversation[];
     pagination: {
       page: number;

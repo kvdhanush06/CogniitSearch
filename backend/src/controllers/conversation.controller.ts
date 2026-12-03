@@ -155,23 +155,19 @@ export async function branchConversation(req: Request, res: Response): Promise<v
       req.body.query,
     );
     if (!conversation) {
-      res
-        .status(StatusCodes.NOT_FOUND)
-        .json({
-          success: false,
-          error: { message: 'Conversation not found', code: 'CONVERSATION_NOT_FOUND' },
-        });
+      res.status(StatusCodes.NOT_FOUND).json({
+        success: false,
+        error: { message: 'Conversation not found', code: 'CONVERSATION_NOT_FOUND' },
+      });
       return;
     }
     res.status(StatusCodes.CREATED).json({ success: true, data: { conversation } });
   } catch (err) {
     logger.error({ err, id: req.params.id }, 'branchConversation failed');
-    res
-      .status(StatusCodes.INTERNAL_SERVER_ERROR)
-      .json({
-        success: false,
-        error: { message: 'Failed to branch conversation', code: 'CONVERSATION_ERROR' },
-      });
+    res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+      success: false,
+      error: { message: 'Failed to branch conversation', code: 'CONVERSATION_ERROR' },
+    });
   }
 }
 
@@ -182,12 +178,10 @@ export async function duplicateConversation(req: Request, res: Response): Promis
       req.user!.id,
     );
     if (!original) {
-      res
-        .status(StatusCodes.NOT_FOUND)
-        .json({
-          success: false,
-          error: { message: 'Conversation not found', code: 'CONVERSATION_NOT_FOUND' },
-        });
+      res.status(StatusCodes.NOT_FOUND).json({
+        success: false,
+        error: { message: 'Conversation not found', code: 'CONVERSATION_NOT_FOUND' },
+      });
       return;
     }
     const title =
@@ -198,23 +192,19 @@ export async function duplicateConversation(req: Request, res: Response): Promis
       title,
     );
     if (!conversation) {
-      res
-        .status(StatusCodes.NOT_FOUND)
-        .json({
-          success: false,
-          error: { message: 'Conversation not found', code: 'CONVERSATION_NOT_FOUND' },
-        });
+      res.status(StatusCodes.NOT_FOUND).json({
+        success: false,
+        error: { message: 'Conversation not found', code: 'CONVERSATION_NOT_FOUND' },
+      });
       return;
     }
     res.status(StatusCodes.CREATED).json({ success: true, data: { conversation } });
   } catch (err) {
     logger.error({ err, id: req.params.id }, 'duplicateConversation failed');
-    res
-      .status(StatusCodes.INTERNAL_SERVER_ERROR)
-      .json({
-        success: false,
-        error: { message: 'Failed to duplicate conversation', code: 'CONVERSATION_ERROR' },
-      });
+    res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+      success: false,
+      error: { message: 'Failed to duplicate conversation', code: 'CONVERSATION_ERROR' },
+    });
   }
 }
 
@@ -224,12 +214,10 @@ export async function getConversationStats(req: Request, res: Response): Promise
     res.status(StatusCodes.OK).json({ success: true, data: { stats } });
   } catch (err) {
     logger.error({ err }, 'getConversationStats failed');
-    res
-      .status(StatusCodes.INTERNAL_SERVER_ERROR)
-      .json({
-        success: false,
-        error: { message: 'Failed to get conversation stats', code: 'CONVERSATION_ERROR' },
-      });
+    res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+      success: false,
+      error: { message: 'Failed to get conversation stats', code: 'CONVERSATION_ERROR' },
+    });
   }
 }
 

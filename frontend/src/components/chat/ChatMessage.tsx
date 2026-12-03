@@ -29,7 +29,13 @@ export function ChatMessage({ message, className = '' }: ChatMessageProps) {
   const isUser = message.role === 'user';
 
   return (
-    <div className={cn('flex animate-fade-up gap-3', isUser ? 'justify-end' : 'justify-start', className)}>
+    <div
+      className={cn(
+        'flex animate-fade-up gap-3',
+        isUser ? 'justify-end' : 'justify-start',
+        className,
+      )}
+    >
       {!isUser && (
         <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-purple-600 text-white">
           <SparklesIcon className="h-4 w-4" />
@@ -57,7 +63,9 @@ export function ChatMessage({ message, className = '' }: ChatMessageProps) {
           </div>
         )}
 
-        <p className="mt-1.5 text-xs text-muted-foreground">{message.timestamp.toLocaleTimeString()}</p>
+        <p className="mt-1.5 text-xs text-muted-foreground">
+          {message.timestamp.toLocaleTimeString()}
+        </p>
       </div>
 
       {isUser && (

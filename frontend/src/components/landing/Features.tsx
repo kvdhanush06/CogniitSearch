@@ -1,18 +1,12 @@
 import { FeatureCard } from './FeatureCard.js';
-import {
-  GlobeAltIcon,
-  DocumentTextIcon,
-  LinkIcon,
-  BoltIcon,
-} from '@/components/icons';
+import { GlobeAltIcon, DocumentTextIcon, LinkIcon, BoltIcon } from '@/components/icons';
 
 export function Features() {
   const items = [
     {
       icon: <GlobeAltIcon className="h-5 w-5" />,
       title: 'Real web search',
-      description:
-        'Finds the freshest, most relevant sources via Tinyfish — not a fixed corpus.',
+      description: 'Finds the freshest, most relevant sources via Tinyfish — not a fixed corpus.',
     },
     {
       icon: <DocumentTextIcon className="h-5 w-5" />,
@@ -45,8 +39,7 @@ export function Features() {
             Built for serious answers
           </h2>
           <p className="mt-4 text-base text-gray-600 dark:text-gray-400">
-            A real search pipeline behind every response — not a paraphrased
-            training set.
+            A real search pipeline behind every response — not a paraphrased training set.
           </p>
         </div>
 
@@ -57,11 +50,7 @@ export function Features() {
               className="animate-fade-up"
               style={{ animationDelay: `${i * 80}ms` }}
             >
-              <FeatureCard
-                icon={it.icon}
-                title={it.title}
-                description={it.description}
-              />
+              <FeatureCard icon={it.icon} title={it.title} description={it.description} />
             </div>
           ))}
         </div>

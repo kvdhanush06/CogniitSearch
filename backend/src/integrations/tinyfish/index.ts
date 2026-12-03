@@ -15,7 +15,11 @@ export type {
 } from './crawl.types.js';
 
 // Search client
-export { TinyfishSearchClient, TinyfishSearchError, tinyfishSearchClient } from './search.client.js';
+export {
+  TinyfishSearchClient,
+  TinyfishSearchError,
+  tinyfishSearchClient,
+} from './search.client.js';
 
 // Crawl client
 export { TinyfishCrawlClient, TinyfishCrawlError, tinyfishCrawlClient } from './crawl.client.js';

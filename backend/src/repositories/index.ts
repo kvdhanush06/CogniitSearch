@@ -16,3 +16,9 @@ export type {
   CreateMessageData,
   FindByConversationIdOptions,
 } from './message.repository.js';
+
+export {
+  ResearchProjectRepository,
+  researchProjectRepository,
+} from './research-project.repository.js';
+export type { ResearchProject } from './research-project.repository.js';

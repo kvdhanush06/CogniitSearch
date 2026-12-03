@@ -10,7 +10,6 @@
     "plugin:@typescript-eslint/recommended-requiring-type-checking",
     "plugin:react/recommended",
     "plugin:react-hooks/recommended",
-    "plugin:react-refresh/recommended",
     "plugin:prettier/recommended"
   ],
   "ignorePatterns": ["dist", "node_modules", "vite.config.ts"],
@@ -19,7 +18,6 @@
     "ecmaVersion": "latest",
     "sourceType": "module",
     "project": ["./tsconfig.json"],
-    "tsconfigRootDir": ".",
     "ecmaFeatures": {
       "jsx": true
     }

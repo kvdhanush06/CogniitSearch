@@ -10,11 +10,31 @@ import { isBlockedIpAddress, isSafeCrawlUrl } from './url-safety.js';
 import { extractPageContent } from './page-extractor.js';
 import { sourceCategory } from './search-filtering.js';
 import { fileAnalysisService } from './file-analysis.service.js';
+import { isAllowedByRobots, parseRobotsRules, type RobotsRule } from './robots-policy.js';
 
 const MAX_CRAWL_BYTES = 2 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
 const CRAWL_TIMEOUT_MS = 12_000;
 const CRAWL_CONCURRENCY = 3;
+const MAX_ROBOTS_BYTES = 512 * 1024;
+const ROBOTS_CACHE_TTL_MS = 30 * 60 * 1000;
+const MIN_ORIGIN_REQUEST_INTERVAL_MS = 1_000;
+const MAX_ROBOTS_CACHE_ENTRIES = 512;
+type RobotsPolicy = { rules: RobotsRule[]; denyAll: boolean };
+const robotsCache = new Map<string, { expiresAt: number; result: Promise<RobotsPolicy> }>();
+const originNextRequestAt = new Map<string, number>();
+
+async function waitForOriginSlot(origin: string): Promise<void> {
+  const now = Date.now();
+  const next = originNextRequestAt.get(origin) ?? now;
+  originNextRequestAt.set(origin, Math.max(now, next) + MIN_ORIGIN_REQUEST_INTERVAL_MS);
+  while (originNextRequestAt.size > MAX_ROBOTS_CACHE_ENTRIES) {
+    const oldest = originNextRequestAt.keys().next().value;
+    if (!oldest) break;
+    originNextRequestAt.delete(oldest);
+  }
+  if (next > now) await new Promise((resolve) => setTimeout(resolve, next - now));
+}
 async function resolvePinnedAddress(hostname: string): Promise<{ address: string; family: 4 | 6 }> {
   const literalHost = hostname.replace(/^\[|\]$/g, '');
   if (isIP(literalHost)) {
@@ -113,12 +133,73 @@ async function requestOneHop(
   });
 }
 
+async function loadRobotsPolicy(originUrl: URL): Promise<RobotsPolicy> {
+  let current = new URL('/robots.txt', originUrl.origin);
+  try {
+    for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
+      if (!(await isSafeCrawlUrl(current.href))) return { rules: [], denyAll: true };
+      const address = await resolvePinnedAddress(current.hostname);
+      await waitForOriginSlot(current.origin);
+      const response = await requestOneHop(current, address);
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        if (!response.location || redirects === MAX_REDIRECTS) return { rules: [], denyAll: true };
+        current = new URL(response.location, current);
+        continue;
+      }
+      if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+        return { rules: [], denyAll: false };
+      }
+      if (
+        response.status < 200 ||
+        response.status >= 300 ||
+        response.body.length > MAX_ROBOTS_BYTES
+      ) {
+        return { rules: [], denyAll: true };
+      }
+      if (response.contentEncoding && response.contentEncoding.toLowerCase() !== 'identity') {
+        return { rules: [], denyAll: true };
+      }
+      const mime = response.contentType?.split(';', 1)[0]?.trim().toLowerCase();
+      if (mime && mime !== 'text/plain') return { rules: [], denyAll: true };
+      return { rules: parseRobotsRules(response.body.toString('utf8')), denyAll: false };
+    }
+  } catch (error) {
+    logger.warn(
+      { origin: originUrl.origin, error: error instanceof Error ? error.message : String(error) },
+      'Could not safely retrieve robots.txt; denying crawl for this origin',
+    );
+  }
+  return { rules: [], denyAll: true };
+}
+
+function getRobotsPolicy(url: URL): Promise<RobotsPolicy> {
+  const cached = robotsCache.get(url.origin);
+  if (cached && cached.expiresAt > Date.now()) return cached.result;
+  if (cached) robotsCache.delete(url.origin);
+  const result = loadRobotsPolicy(url);
+  robotsCache.set(url.origin, { expiresAt: Date.now() + ROBOTS_CACHE_TTL_MS, result });
+  while (robotsCache.size > MAX_ROBOTS_CACHE_ENTRIES) {
+    const oldest = robotsCache.keys().next().value;
+    if (!oldest) break;
+    robotsCache.delete(oldest);
+  }
+  return result;
+}
+
 async function fetchPublicPage(rawUrl: string): Promise<CrawledPage> {
   let current = new URL(rawUrl);
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
     if (!(await isSafeCrawlUrl(current.href)))
       throw new Error('Unsafe crawl URL or redirect target');
+    const robots = await getRobotsPolicy(current);
+    if (
+      robots.denyAll ||
+      !isAllowedByRobots(`${current.pathname}${current.search}`, robots.rules)
+    ) {
+      throw new Error('Crawl disallowed by robots.txt policy');
+    }
     const pinned = await resolvePinnedAddress(current.hostname);
+    await waitForOriginSlot(current.origin);
     const response = await requestOneHop(current, pinned);
 
     if ([301, 302, 303, 307, 308].includes(response.status)) {

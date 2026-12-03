@@ -23,7 +23,9 @@ export async function reattachStream(req: Request, res: Response): Promise<void>
     }
 
     const messages = await messageRepository.findByConversationId(conversationId);
-    const userMessageIndex = messages.findIndex((message) => message.id === messageId && message.role === 'user');
+    const userMessageIndex = messages.findIndex(
+      (message) => message.id === messageId && message.role === 'user',
+    );
     if (userMessageIndex < 0) {
       res.status(StatusCodes.NOT_FOUND).json({
         success: false,
@@ -33,7 +35,10 @@ export async function reattachStream(req: Request, res: Response): Promise<void>
     }
 
     let assistantMessage: (typeof messages)[number] | null = null;
-    if (userMessageIndex + 1 < messages.length && messages[userMessageIndex + 1].role === 'assistant') {
+    if (
+      userMessageIndex + 1 < messages.length &&
+      messages[userMessageIndex + 1].role === 'assistant'
+    ) {
       assistantMessage = messages[userMessageIndex + 1];
     }
 
@@ -72,7 +77,10 @@ export async function reattachStream(req: Request, res: Response): Promise<void>
           if (chunk.type === 'done' || chunk.type === 'error') void cleanup();
         });
       } catch (err) {
-        logger.error({ err, liveJobId, conversationId, messageId }, 'Live stream subscription failed');
+        logger.error(
+          { err, liveJobId, conversationId, messageId },
+          'Live stream subscription failed',
+        );
         write({ type: 'error', error: 'Reattach failed' });
         void cleanup();
       }

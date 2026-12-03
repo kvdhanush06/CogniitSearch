@@ -140,12 +140,34 @@ export class ChatApiService {
   async *chatStream(request: ChatRequest): AsyncIterableIterator<StreamChunk> {
     for await (const data of apiClient.stream('/chat', { ...request, stream: true })) {
       try {
-        const chunk: StreamChunk = JSON.parse(data);
-        yield chunk;
+        const parsed: unknown = JSON.parse(data);
+        if (isStreamChunk(parsed)) yield parsed;
       } catch (error) {
         console.error('Failed to parse stream chunk:', error);
       }
     }
+  }
+}
+
+function isStreamChunk(value: unknown): value is StreamChunk {
+  if (typeof value !== 'object' || value === null || !('type' in value)) return false;
+  const chunk = value as Record<string, unknown>;
+  switch (chunk.type) {
+    case 'content':
+    case 'done':
+      return typeof chunk.content === 'string';
+    case 'progress':
+      return typeof chunk.stage === 'string' && typeof chunk.message === 'string';
+    case 'follow_ups':
+      return (
+        Array.isArray(chunk.questions) && chunk.questions.every((item) => typeof item === 'string')
+      );
+    case 'error':
+      return typeof chunk.error === 'string';
+    case 'conversation':
+      return typeof chunk.conversationId === 'string';
+    default:
+      return false;
   }
 }
 

@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 interface ChatInputProps {
-  onSend: (message: string) => void;
+  onSend: (message: string) => void | Promise<void>;
   mode?: SearchMode;
   onModeChange?: (mode: SearchMode) => void;
   filters?: Pick<
@@ -52,7 +52,9 @@ export function ChatInput({
     e.preventDefault();
     const trimmed = input.trim();
     if (!trimmed || disabled) return;
-    onSend(trimmed);
+    void Promise.resolve(onSend(trimmed)).catch((error: unknown) => {
+      console.error('Failed to send chat message:', error);
+    });
     setInput('');
   };
 
@@ -201,7 +203,7 @@ export function ChatInput({
             }
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
-              handleSubmit(e as unknown as FormEvent);
+              handleSubmit(e);
             }
           }}
           className="flex-1 resize-none bg-transparent text-sm leading-relaxed text-foreground placeholder:text-muted-foreground outline-none disabled:opacity-50"

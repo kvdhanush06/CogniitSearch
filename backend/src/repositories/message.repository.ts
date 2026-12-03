@@ -84,7 +84,9 @@ export class MessageRepository {
       .maybeSingle();
 
     if (conversationError) {
-      throw new Error(`MessageRepository.createForUser ownership check failed: ${conversationError.message}`);
+      throw new Error(
+        `MessageRepository.createForUser ownership check failed: ${conversationError.message}`,
+      );
     }
     if (!conversation) {
       throw new Error('Conversation not found for authenticated user');

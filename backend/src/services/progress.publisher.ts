@@ -1,11 +1,7 @@
 import { Redis } from 'ioredis';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
-import {
-  type PipelineStage,
-  type StreamChunkProgress,
-  progressRatio,
-} from './stream.types.js';
+import { type PipelineStage, type StreamChunkProgress, progressRatio } from './stream.types.js';
 
 /**
  * Per-request progress channel.
@@ -58,7 +54,12 @@ export class RedisProgressPublisher implements ProgressPublisher {
     });
   }
 
-  async publish(jobId: string, stage: PipelineStage, message: string, count?: number): Promise<void> {
+  async publish(
+    jobId: string,
+    stage: PipelineStage,
+    message: string,
+    count?: number,
+  ): Promise<void> {
     const payload: StreamChunkProgress = {
       type: 'progress',
       stage,

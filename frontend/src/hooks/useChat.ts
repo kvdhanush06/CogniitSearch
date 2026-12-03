@@ -1,11 +1,6 @@
 import { useState, useCallback } from 'react';
 import { chatApi, apiClient } from '../api/index.js';
-import type {
-  ChatRequest,
-  ChatResponse,
-  SourceAttribution,
-  StreamChunk,
-} from '../api/index.js';
+import type { ChatRequest, ChatResponse, SourceAttribution, StreamChunk } from '../api/index.js';
 import {
   useChatStore,
   useChatSessionStore,
@@ -15,7 +10,7 @@ import {
   type SessionProgress,
 } from '../store/index.js';
 
-export interface ProgressEvent extends SessionProgress {}
+export type ProgressEvent = SessionProgress;
 
 export interface ActiveChat {
   sessionId: string | null;
@@ -36,10 +31,6 @@ interface UseChatReturn {
    *  the sessionId of the reattached session (existing or newly
    *  initialised from the persisted message). */
   reattach: (conversationId: string, messageId: string) => Promise<string>;
-  /** Snapshot of a session by id. Re-renders the caller whenever the
-   *  session is patched. Multiple components may call this with the
-   *  same id and all will see consistent snapshots. */
-  useSession: (sessionId: string | null) => ChatSession | null;
   /** Snapshot of the most recently started or reattached session. */
   active: ActiveChat;
   /** Sources from the most recent done chunk (legacy: kept so the
@@ -69,12 +60,6 @@ export function useChat(): UseChatReturn {
   // Session-scoped subscriptions
   // -----------------------------------------------------------------
 
-  const useSession = useCallback((sessionId: string | null): ChatSession | null => {
-    const sessions = useChatSessionStore((s) => s.sessions);
-    if (!sessionId) return null;
-    return sessions.get(sessionId) ?? null;
-  }, []);
-
   // -----------------------------------------------------------------
   // Stream consumption
   // -----------------------------------------------------------------
@@ -83,10 +68,7 @@ export function useChat(): UseChatReturn {
    *  the resulting state to the session store. Returns when the
    *  stream ends (done/error or upstream close). */
   const consumeStream = useCallback(
-    async (
-      sessionId: string,
-      iter: AsyncIterableIterator<StreamChunk>,
-    ): Promise<void> => {
+    async (sessionId: string, iter: AsyncIterableIterator<StreamChunk>): Promise<void> => {
       const store = useChatSessionStore.getState();
       try {
         for await (const chunk of iter) {
@@ -117,7 +99,7 @@ export function useChat(): UseChatReturn {
           // call sites keep working without touching every one.
           if (patch?.followUps) setFollowUps(patch.followUps);
           if (patch?.progress) setCurrentProgress(patch.progress);
-          if (patch?.sources) setLastSources(patch.sources as SourceAttribution[]);
+          if (patch?.sources) setLastSources(patch.sources);
         }
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Streaming failed';
@@ -258,7 +240,7 @@ export function useChat(): UseChatReturn {
   // activeSessionId. ChatPage renders this directly.
   const sessions = useChatSessionStore((s) => s.sessions);
   const activeSession: ChatSession | null = activeSessionId
-    ? sessions.get(activeSessionId) ?? null
+    ? (sessions.get(activeSessionId) ?? null)
     : null;
 
   const active: ActiveChat = {
@@ -276,7 +258,6 @@ export function useChat(): UseChatReturn {
   return {
     startStream,
     reattach,
-    useSession,
     active,
     lastSources,
     followUps,

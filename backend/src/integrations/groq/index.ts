@@ -19,9 +19,4 @@ export type {
 export { GroqChatClient, groqChatClient } from './groq.chat.js';
 
 // HTTP utilities
-export {
-  GroqClientError,
-  groqHttpClient,
-  withRetry,
-  handleGroqError,
-} from './groq.client.js';
+export { GroqClientError, groqHttpClient, withRetry, handleGroqError } from './groq.client.js';

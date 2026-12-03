@@ -35,9 +35,7 @@ Be thorough and accurate.`;
 export function buildCitationUserPrompt(params: CitationPromptParams): string {
   const { answer, sources } = params;
 
-  const sourcesList = sources
-    .map((s) => `[${s.index}] ${s.title} - ${s.url}`)
-    .join('\n');
+  const sourcesList = sources.map((s) => `[${s.index}] ${s.title} - ${s.url}`).join('\n');
 
   return `# Answer Text
 ${answer}
