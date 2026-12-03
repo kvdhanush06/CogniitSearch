@@ -354,11 +354,15 @@ export class AnswerService {
     const startTime = Date.now();
 
     try {
-      const routed = await modelRouter.complete({
-        messages,
-        temperature: config.temperature ?? 0.7,
-        maxTokens: config.maxTokens ?? 4096,
-      }, 'primary', config.model);
+      const routed = await modelRouter.complete(
+        {
+          messages,
+          temperature: config.temperature ?? 0.7,
+          maxTokens: config.maxTokens ?? 4096,
+        },
+        'primary',
+        config.model,
+      );
       const response = routed.response;
 
       const duration = Date.now() - startTime;
@@ -388,12 +392,16 @@ export class AnswerService {
     config: AnswerEngineConfig,
   ): AsyncIterableIterator<GroqStreamChunk> {
     try {
-      for await (const chunk of modelRouter.stream({
-        messages,
-        temperature: config.temperature ?? 0.7,
-        maxTokens: config.maxTokens ?? 4096,
-        stream: true,
-      }, 'primary', config.model)) {
+      for await (const chunk of modelRouter.stream(
+        {
+          messages,
+          temperature: config.temperature ?? 0.7,
+          maxTokens: config.maxTokens ?? 4096,
+          stream: true,
+        },
+        'primary',
+        config.model,
+      )) {
         yield chunk;
       }
     } catch (error) {

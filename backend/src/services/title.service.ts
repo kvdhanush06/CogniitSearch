@@ -31,14 +31,17 @@ export class TitleService {
   async generate(query: string): Promise<string> {
     const fallback = this.fallbackTitle(query);
     try {
-      const routed = await modelRouter.complete({
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: query },
-        ],
-        temperature: 0.3,
-        maxTokens: 30,
-      }, 'fast');
+      const routed = await modelRouter.complete(
+        {
+          messages: [
+            { role: 'system', content: SYSTEM_PROMPT },
+            { role: 'user', content: query },
+          ],
+          temperature: 0.3,
+          maxTokens: 30,
+        },
+        'fast',
+      );
       const response = routed.response;
       const raw = (response.choices?.[0]?.message?.content ?? '').trim();
       // Strip surrounding quotes if the model added them anyway.

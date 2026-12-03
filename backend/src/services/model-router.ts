@@ -1,11 +1,17 @@
 import { env } from '../config/env.js';
 import { groqChatClient } from '../integrations/groq/groq.chat.js';
-import type { GroqChatCompletionParams, GroqChatCompletionResponse, GroqStreamChunk } from '../integrations/groq/groq.types.js';
+import type {
+  GroqChatCompletionParams,
+  GroqChatCompletionResponse,
+  GroqStreamChunk,
+} from '../integrations/groq/groq.types.js';
 import { ModelRouter } from './model-router-core.js';
 
 const adapter = {
-  complete: (model: string, params: GroqChatCompletionParams): Promise<GroqChatCompletionResponse> =>
-    groqChatClient.complete({ ...params, model }),
+  complete: (
+    model: string,
+    params: GroqChatCompletionParams,
+  ): Promise<GroqChatCompletionResponse> => groqChatClient.complete({ ...params, model }),
   stream: (model: string, params: GroqChatCompletionParams): AsyncIterable<GroqStreamChunk> =>
     groqChatClient.streamComplete({ ...params, model }),
 };

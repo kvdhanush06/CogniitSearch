@@ -1,4 +1,11 @@
-export type SearchMode = 'quick' | 'deep' | 'technical' | 'academic' | 'news' | 'developer';
+export type SearchMode =
+  | 'quick'
+  | 'deep'
+  | 'technical'
+  | 'academic'
+  | 'news'
+  | 'developer'
+  | 'compare';
 export type SearchSourceType = 'paper' | 'news' | 'docs' | 'web';
 
 export interface SearchOptions {

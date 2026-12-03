@@ -48,16 +48,19 @@ export class FollowUpsService {
     const start = Date.now();
     let model = 'fast';
     try {
-      const routed = await modelRouter.complete({
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: buildUserPrompt(query, answer) },
-        ],
-        temperature: 0.7,
-        maxTokens: 200,
-        // OpenAI-compatible JSON mode.
-        responseFormat: { type: 'json_object' },
-      }, 'fast');
+      const routed = await modelRouter.complete(
+        {
+          messages: [
+            { role: 'system', content: SYSTEM_PROMPT },
+            { role: 'user', content: buildUserPrompt(query, answer) },
+          ],
+          temperature: 0.7,
+          maxTokens: 200,
+          // OpenAI-compatible JSON mode.
+          responseFormat: { type: 'json_object' },
+        },
+        'fast',
+      );
       model = routed.model;
       const response = routed.response;
       const text = response.choices[0]?.message.content ?? '';

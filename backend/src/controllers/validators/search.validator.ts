@@ -9,7 +9,9 @@ const isoDate = z.string().refine((value) => {
 }, 'Use a valid ISO date (YYYY-MM-DD)');
 
 const searchOptionsShape = {
-  mode: z.enum(['quick', 'deep', 'technical', 'academic', 'news', 'developer']).optional(),
+  mode: z
+    .enum(['quick', 'deep', 'technical', 'academic', 'news', 'developer', 'compare'])
+    .optional(),
   maxResults: z.number().int().min(1).max(50).optional(),
   dateFrom: isoDate.optional(),
   dateTo: isoDate.optional(),

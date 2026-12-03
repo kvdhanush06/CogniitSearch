@@ -25,6 +25,8 @@ function modeGuidance(mode: SearchModeValue | undefined): string {
       return 'Separate methods, findings, and limitations where the evidence supports those distinctions. Identify preprints or publication dates when known.';
     case SearchMode.News:
       return 'Emphasize chronology and distinguish publication dates from retrieval time. State when a source date is unknown.';
+    case SearchMode.Compare:
+      return 'Compare the requested entities in a concise comparison table when evidence permits, then explain the material differences, limitations, and any dimensions that could not be verified. Attach citations to each supported comparison claim and never fill a cell from assumptions.';
     case SearchMode.Quick:
     default:
       return 'Lead with a concise direct answer, then give the strongest available evidence and any important limitation.';

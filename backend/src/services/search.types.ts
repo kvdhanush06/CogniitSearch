@@ -130,6 +130,7 @@ export const SearchMode = {
   Academic: 'academic',
   News: 'news',
   Developer: 'developer',
+  Compare: 'compare',
 } as const;
 export type SearchMode = (typeof SearchMode)[keyof typeof SearchMode];
 
@@ -210,5 +211,15 @@ export const MODE_PRESETS: Record<SearchMode, Partial<SearchPipelineConfig>> = {
       'github.com': 1.6,
       'npmjs.com': 1.3,
     },
+  },
+  [SearchMode.Compare]: {
+    maxSearchResults: 16,
+    maxCrawlPages: 8,
+    maxContextSources: 8,
+    minRelevanceScore: 0.3,
+    enableCrawl: true,
+    freshnessWeight: 0.15,
+    relevanceWeight: 0.4,
+    qualityWeight: 0.45,
   },
 };

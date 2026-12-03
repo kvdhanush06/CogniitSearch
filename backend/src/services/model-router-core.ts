@@ -28,18 +28,30 @@ export class ModelRouter<Input, Output, Chunk> {
     private readonly config: ModelRouterConfig,
   ) {}
 
-  async complete(input: Input, tier: ModelTier = 'primary', modelOverride?: string): Promise<RoutedResult<Output>> {
+  async complete(
+    input: Input,
+    tier: ModelTier = 'primary',
+    modelOverride?: string,
+  ): Promise<RoutedResult<Output>> {
     const model = modelOverride ?? this.config.models[tier];
     try {
       return { response: await this.adapter.complete(model, input), model, fallbackUsed: false };
     } catch (error) {
       const fallback = this.config.models.fallback;
       if (!this.canFallback(error, model, fallback)) throw error;
-      return { response: await this.adapter.complete(fallback, input), model: fallback, fallbackUsed: true };
+      return {
+        response: await this.adapter.complete(fallback, input),
+        model: fallback,
+        fallbackUsed: true,
+      };
     }
   }
 
-  async *stream(input: Input, tier: ModelTier = 'primary', modelOverride?: string): AsyncIterable<Chunk> {
+  async *stream(
+    input: Input,
+    tier: ModelTier = 'primary',
+    modelOverride?: string,
+  ): AsyncIterable<Chunk> {
     const model = modelOverride ?? this.config.models[tier];
     let yielded = false;
     try {
