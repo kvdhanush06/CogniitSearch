@@ -45,6 +45,15 @@ import {
   updateProjectFinding,
   deleteProjectFinding,
   generateProjectReport,
+  listSourceCollections,
+  createSourceCollection,
+  getSourceCollection,
+  updateSourceCollection,
+  deleteSourceCollection,
+  listSourceCollectionItems,
+  addSourceCollectionItem,
+  importProjectSourceToCollection,
+  deleteSourceCollectionItem,
 } from '../controllers/index.js';
 import {
   validateBody,
@@ -71,6 +80,12 @@ import {
   projectSourceCreateSchema,
   projectConversationCreateSchema,
   projectReportCreateSchema,
+  sourceCollectionCreateSchema,
+  sourceCollectionUpdateSchema,
+  sourceCollectionItemCreateSchema,
+  sourceCollectionProjectSourceImportSchema,
+  sourceCollectionParamsSchema,
+  sourceCollectionItemParamsSchema,
 } from '../controllers/validators/index.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
 import { rateLimit } from '../middleware/rateLimit.middleware.js';
@@ -166,6 +181,44 @@ router.delete(
   '/projects/:id/notes/:noteId',
   validateParams(projectParamsSchema.extend({ noteId: projectParamsSchema.shape.id })),
   deleteProjectNote,
+);
+
+router.use('/collections', requireAuth, rateLimit);
+router.get('/collections', listSourceCollections);
+router.post('/collections', validateBody(sourceCollectionCreateSchema), createSourceCollection);
+router.get('/collections/:id', validateParams(sourceCollectionParamsSchema), getSourceCollection);
+router.patch(
+  '/collections/:id',
+  validateParams(sourceCollectionParamsSchema),
+  validateBody(sourceCollectionUpdateSchema),
+  updateSourceCollection,
+);
+router.delete(
+  '/collections/:id',
+  validateParams(sourceCollectionParamsSchema),
+  deleteSourceCollection,
+);
+router.get(
+  '/collections/:id/items',
+  validateParams(sourceCollectionParamsSchema),
+  listSourceCollectionItems,
+);
+router.post(
+  '/collections/:id/items',
+  validateParams(sourceCollectionParamsSchema),
+  validateBody(sourceCollectionItemCreateSchema),
+  addSourceCollectionItem,
+);
+router.post(
+  '/collections/:id/items/project-source',
+  validateParams(sourceCollectionParamsSchema),
+  validateBody(sourceCollectionProjectSourceImportSchema),
+  importProjectSourceToCollection,
+);
+router.delete(
+  '/collections/:id/items/:itemId',
+  validateParams(sourceCollectionItemParamsSchema),
+  deleteSourceCollectionItem,
 );
 
 router.post('/search', rateLimit, validateBody(searchRequestSchema), search);

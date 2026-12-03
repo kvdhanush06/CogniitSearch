@@ -22,3 +22,17 @@ export {
   researchProjectRepository,
 } from './research-project.repository.js';
 export type { ResearchProject } from './research-project.repository.js';
+
+export {
+  SourceCollectionRepository,
+  sourceCollectionRepository,
+} from './source-collection.repository.js';
+export type {
+  CreateSourceCollectionInput,
+  CreateSourceCollectionItemInput,
+  SavedProjectSourceSnapshot,
+  SourceCollection,
+  SourceCollectionItem,
+  SourceCollectionScope,
+  SourceCollectionSourceType,
+} from './source-collection.repository.js';
