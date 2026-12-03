@@ -58,3 +58,10 @@ export {
   compareDocuments,
   answerFromDocument,
 } from './file-analysis.controller.js';
+export {
+  listProjectFiles,
+  uploadProjectFile,
+  downloadProjectFile,
+  deleteProjectFile,
+  askProjectFiles,
+} from './project-file.controller.js';

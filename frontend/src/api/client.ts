@@ -76,6 +76,51 @@ export class ApiClient {
     return response.data.data;
   }
 
+  async upload<T>(url: string, file: File): Promise<T> {
+    const form = new FormData();
+    form.append('file', file);
+    const response = await this.client.post<ApiResponse<T>>(url, form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120000,
+    });
+    return response.data.data;
+  }
+
+  async download(url: string): Promise<{ blob: Blob; filename: string }> {
+    try {
+      const response = await this.client.get<Blob>(url, { responseType: 'blob' });
+      const disposition = response.headers['content-disposition'] as string | undefined;
+      const encoded = disposition?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+      const plain = disposition?.match(/filename="?([^";]+)"?/i)?.[1];
+      let filename = plain ?? 'download';
+      if (encoded) {
+        try {
+          filename = decodeURIComponent(encoded);
+        } catch {
+          filename = plain ?? filename;
+        }
+      }
+      return { blob: response.data, filename };
+    } catch (error) {
+      const axiosError = error as AxiosError<ApiError>;
+      if (axiosError.response?.data instanceof Blob) {
+        try {
+          const parsed = JSON.parse(await axiosError.response.data.text()) as ApiError;
+          throw new ApiClientError(
+            parsed.code,
+            axiosError.response.status,
+            parsed.details,
+            parsed.message,
+          );
+        } catch {
+          /* preserve the transport error */
+        }
+      }
+      if (error instanceof Error) throw error;
+      throw new Error('The file download failed.');
+    }
+  }
+
   async put<T>(url: string, data?: unknown): Promise<T> {
     const response = await this.client.put<ApiResponse<T>>(url, data);
     return response.data.data;

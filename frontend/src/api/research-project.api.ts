@@ -72,6 +72,25 @@ export interface ProjectReport {
   }>;
 }
 
+export interface ProjectFile {
+  id: string;
+  project_id: string;
+  filename: string;
+  mime_type: string;
+  size_bytes: number;
+  summary: string;
+  key_points: string[];
+  warnings: string[];
+  word_count: number;
+  created_at: string;
+}
+
+export interface ProjectFileAnswer {
+  answer: string;
+  confidence: number;
+  sources: Array<{ source: string; context: string; locator?: string }>;
+}
+
 export interface ResearchProjectDetail {
   project: ResearchProject;
   conversations: ProjectConversation[];
@@ -79,6 +98,7 @@ export interface ResearchProjectDetail {
   notes: ProjectNote[];
   findings: ProjectFinding[];
   reports: ProjectReport[];
+  files: ProjectFile[];
 }
 
 export class ResearchProjectApi {
@@ -107,6 +127,22 @@ export class ResearchProjectApi {
 
   delete(id: string): Promise<void> {
     return apiClient.delete(`/projects/${id}`);
+  }
+
+  async uploadFile(projectId: string, file: File): Promise<{ file: ProjectFile }> {
+    return apiClient.upload(`/projects/${projectId}/files`, file);
+  }
+
+  async deleteFile(projectId: string, fileId: string): Promise<void> {
+    return apiClient.delete(`/projects/${projectId}/files/${fileId}`);
+  }
+
+  async downloadFile(projectId: string, fileId: string): Promise<{ blob: Blob; filename: string }> {
+    return apiClient.download(`/projects/${projectId}/files/${fileId}/download`);
+  }
+
+  askFiles(projectId: string, fileIds: string[], question: string): Promise<ProjectFileAnswer> {
+    return apiClient.post(`/projects/${projectId}/files/ask`, { fileIds, question });
   }
 
   createNote(
