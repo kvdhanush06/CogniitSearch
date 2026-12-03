@@ -13,6 +13,7 @@ import type {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { downloadProjectReportDocx } from '@/lib/report-docx';
 
 export function ProjectsPage() {
   const [projects, setProjects] = useState<ResearchProject[]>([]);
@@ -902,6 +903,8 @@ function ProjectReportList({
   projectName: string;
 }) {
   const [printReportId, setPrintReportId] = useState<string | null>(null);
+  const [exportingReportId, setExportingReportId] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!printReportId) return;
@@ -951,56 +954,91 @@ function ProjectReportList({
   }
 
   return (
-    <ul className="space-y-4">
-      {reports.map((report) => (
-        <li
-          key={report.id}
-          data-report-print-target={printReportId === report.id ? 'true' : undefined}
-          className="rounded-md border p-4"
-        >
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h3 className="font-semibold">{report.title}</h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Saved {new Date(report.created_at).toLocaleString()}
-              </p>
+    <>
+      {exportError && (
+        <p role="alert" className="mb-3 text-sm text-destructive">
+          {exportError}
+        </p>
+      )}
+      <ul className="space-y-4">
+        {reports.map((report) => (
+          <li
+            key={report.id}
+            data-report-print-target={printReportId === report.id ? 'true' : undefined}
+            className="rounded-md border p-4"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="font-semibold">{report.title}</h3>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Saved {new Date(report.created_at).toLocaleString()}
+                </p>
+              </div>
+              <div className="report-export-controls flex gap-2">
+                <Button variant="outline" size="sm" onClick={() => setPrintReportId(report.id)}>
+                  Print / PDF
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => download(report, 'md')}>
+                  Markdown
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => download(report, 'txt')}>
+                  Text
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={exportingReportId !== null}
+                  onClick={() => {
+                    setExportingReportId(report.id);
+                    setExportError(null);
+                    void downloadProjectReportDocx({
+                      title: report.title,
+                      projectName,
+                      createdAt: new Date(report.created_at).toLocaleString(),
+                      content: report.content,
+                      sources: report.research_project_report_sources.map((source) => ({
+                        citationIndex: source.citation_index,
+                        title: source.source_title,
+                        url: source.source_canonical_url || source.source_url,
+                      })),
+                    })
+                      .catch((error: unknown) =>
+                        setExportError(
+                          error instanceof Error ? error.message : 'Could not export this report.',
+                        ),
+                      )
+                      .finally(() => setExportingReportId(null));
+                  }}
+                >
+                  {exportingReportId === report.id ? 'Preparing…' : 'Word (.docx)'}
+                </Button>
+              </div>
             </div>
-            <div className="report-export-controls flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => setPrintReportId(report.id)}>
-                Print / PDF
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => download(report, 'md')}>
-                Markdown
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => download(report, 'txt')}>
-                Text
-              </Button>
-            </div>
-          </div>
-          <pre className="mt-4 whitespace-pre-wrap font-sans text-sm leading-relaxed">
-            {report.content}
-          </pre>
-          {report.research_project_report_sources.length > 0 && (
-            <ol className="mt-4 list-decimal space-y-1 border-t pt-3 pl-5 text-sm">
-              {[...report.research_project_report_sources]
-                .sort((left, right) => left.citation_index - right.citation_index)
-                .map((item) => (
-                  <li key={item.citation_index}>
-                    <a
-                      className="text-primary hover:underline"
-                      href={item.source_canonical_url || item.source_url}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      [{item.citation_index}] {item.source_title}
-                    </a>
-                  </li>
-                ))}
-            </ol>
-          )}
-        </li>
-      ))}
-    </ul>
+            <pre className="mt-4 whitespace-pre-wrap font-sans text-sm leading-relaxed">
+              {report.content}
+            </pre>
+            {report.research_project_report_sources.length > 0 && (
+              <ol className="mt-4 list-decimal space-y-1 border-t pt-3 pl-5 text-sm">
+                {[...report.research_project_report_sources]
+                  .sort((left, right) => left.citation_index - right.citation_index)
+                  .map((item) => (
+                    <li key={item.citation_index}>
+                      <a
+                        className="text-primary hover:underline"
+                        href={item.source_canonical_url || item.source_url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        [{item.citation_index}] {item.source_title}
+                      </a>
+                    </li>
+                  ))}
+              </ol>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
