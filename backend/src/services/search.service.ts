@@ -13,6 +13,7 @@ import type {
 import { DEFAULT_PIPELINE_CONFIG, MODE_PRESETS, SearchMode } from './search.types.js';
 import type { TinyfishSearchParams } from '../integrations/tinyfish/search.types.js';
 import { filterSearchResults, hostMatches } from './search-filtering.js';
+import { deduplicateSearchResults } from './search-deduplication.js';
 
 export interface SearchPipelineResult {
   query: string;
@@ -56,14 +57,22 @@ export class SearchService {
       pipelineConfig,
     );
 
-    if (searchResults.length === 0) {
+    const uniqueSearchResults = deduplicateSearchResults(searchResults);
+    logger.debug(
+      {
+        resultCount: searchResults.length,
+        duplicateCount: searchResults.length - uniqueSearchResults.length,
+      },
+      'Duplicate search results removed before ranking',
+    );
+    if (uniqueSearchResults.length === 0) {
       logger.warn({ queryLength: query.length }, 'No search results found');
       return this.buildEmptyResult(query, pipelineConfig, totalStartTime);
     }
 
     // Step 2: Rank results
     const { rankedResults: initiallyRankedResults, duration: rankingDuration } =
-      this.executeRanking(searchResults, query, pipelineConfig);
+      this.executeRanking(uniqueSearchResults, query, pipelineConfig);
     const rankedResults = filterSearchResults(initiallyRankedResults, pipelineConfig);
 
     // Step 3: Crawl top pages (if enabled)
