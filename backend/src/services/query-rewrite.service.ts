@@ -1,5 +1,6 @@
 import { logger } from '../config/logger.js';
 import { modelRouter } from './model-router.js';
+import { preservesQueryAnchors } from './query-rewrite-safety.js';
 
 const SYSTEM_PROMPT = `You rewrite a follow-up question into a self-contained web search query.
 
@@ -108,7 +109,9 @@ export class QueryRewriteService {
           : typeof parsed.rewritten === 'string'
             ? parsed.rewritten
             : null;
-      if (candidate && candidate.trim()) return candidate.trim();
+      if (candidate && candidate.trim() && preservesQueryAnchors(original, candidate.trim())) {
+        return candidate.trim();
+      }
     } catch {
       // not JSON — treat the whole string as the rewritten query
       if (trimmed.length > 0 && trimmed.length < 500) return trimmed;
