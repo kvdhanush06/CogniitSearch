@@ -35,6 +35,28 @@ create trigger research_query_templates_touch
   before update on public.research_query_templates
   for each row execute function public.touch_updated_at();
 
+create or replace function public.prevent_query_template_scope_change()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.user_id is distinct from old.user_id
+    or new.project_id is distinct from old.project_id then
+    raise exception 'query template ownership and scope are immutable'
+      using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.prevent_query_template_scope_change() from public, anon, authenticated;
+drop trigger if exists research_query_templates_immutable_scope
+  on public.research_query_templates;
+create trigger research_query_templates_immutable_scope
+  before update of user_id, project_id on public.research_query_templates
+  for each row execute function public.prevent_query_template_scope_change();
+
 alter table public.research_query_templates enable row level security;
 
 drop policy if exists "Users manage their own query templates"
