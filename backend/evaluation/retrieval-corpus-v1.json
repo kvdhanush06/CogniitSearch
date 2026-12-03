@@ -1,0 +1,96 @@
+{
+  "version": "1.0.0",
+  "origin": "Synthetic authored ranking fixtures; fictional questions, candidates, entities, and judgments only. No external corpus content or licensing terms apply.",
+  "kValues": [1, 3, 5],
+  "cases": [
+    { "id": "factual-001", "queryClass": "factual", "query": "What does the fictional Lumen compass measure?", "answerable": true, "candidates": [
+      { "result": { "title": "Lumen compass measurement guide", "url": "https://lumen.example.test/compass", "snippet": "The fictional Lumen compass measures magnetic drift in small indoor instruments.", "domain": "lumen.example.test", "score": 0.8 }, "relevance": 3 },
+      { "result": { "title": "Synthetic indoor instrument catalog", "url": "https://catalog.example.test/lumen", "snippet": "A fictional catalog entry lists the Lumen device among indoor instruments.", "domain": "catalog.example.test", "score": 0.7 }, "relevance": 1 },
+      { "result": { "title": "Synthetic compass care", "url": "https://care.example.test/compasses", "snippet": "A fictional note explains general compass care and storage.", "domain": "care.example.test", "score": 0.6 }, "relevance": 0 }
+    ]},
+    { "id": "factual-002", "queryClass": "factual", "query": "When was the fictional Oriole observatory opened?", "answerable": true, "candidates": [
+      { "result": { "title": "Synthetic Oriole observatory opening record", "url": "https://oriole.example.test/opening", "snippet": "The fictional Oriole observatory opened in the imaginary year 2042.", "domain": "oriole.example.test", "score": 0.8 }, "relevance": 3 },
+      { "result": { "title": "Synthetic observatory visitor page", "url": "https://visit.example.test/oriole", "snippet": "The fictional Oriole observatory visitor page describes its rooms.", "domain": "visit.example.test", "score": 0.7 }, "relevance": 1 }
+    ]},
+    { "id": "factual-003", "queryClass": "factual", "query": "What is the fictional Mica garden's color code?", "answerable": false, "candidates": [
+      { "result": { "title": "Synthetic Mica garden overview", "url": "https://mica.example.test/garden", "snippet": "The fictional Mica garden contains three paths and a small pond.", "domain": "mica.example.test", "score": 0.8 }, "relevance": 0 }
+    ]},
+    { "id": "comparison-001", "queryClass": "comparison", "query": "Compare fictional Aster and Brindle battery lifetimes", "answerable": true, "candidates": [
+      { "result": { "title": "Synthetic Aster and Brindle battery comparison", "url": "https://compare.example.test/aster-brindle", "snippet": "The fictional Aster battery lasts eight hours; Brindle lasts six hours in this invented comparison.", "domain": "compare.example.test", "score": 0.8 }, "relevance": 3 },
+      { "result": { "title": "Synthetic Aster battery note", "url": "https://aster.example.test/battery", "snippet": "A fictional product note describes Aster battery operation.", "domain": "aster.example.test", "score": 0.7 }, "relevance": 2 },
+      { "result": { "title": "Synthetic Brindle battery note", "url": "https://brindle.example.test/battery", "snippet": "A fictional product note describes Brindle battery operation.", "domain": "brindle.example.test", "score": 0.7 }, "relevance": 2 }
+    ]},
+    { "id": "comparison-002", "queryClass": "comparison", "query": "Which fictional Vale and Wren lamps use less power?", "answerable": true, "candidates": [
+      { "result": { "title": "Synthetic Vale Wren power table", "url": "https://tables.example.test/vale-wren", "snippet": "The fictional Vale lamp uses four units; the fictional Wren lamp uses five.", "domain": "tables.example.test", "score": 0.8 }, "relevance": 3 },
+      { "result": { "title": "Synthetic lighting glossary", "url": "https://glossary.example.test/lighting", "snippet": "A fictional glossary defines lamp power terminology.", "domain": "glossary.example.test", "score": 0.7 }, "relevance": 0 }
+    ]},
+    { "id": "comparison-003", "queryClass": "comparison", "query": "Compare fictional Pollen and Tern archive formats", "answerable": true, "candidates": [
+      { "result": { "title": "Synthetic Pollen versus Tern formats", "url": "https://formats.example.test/pollen-tern", "snippet": "The fictional Pollen format stores tags; Tern stores indexed labels.", "domain": "formats.example.test", "score": 0.8 }, "relevance": 3 },
+      { "result": { "title": "Synthetic archive format directory", "url": "https://directory.example.test/archives", "snippet": "A fictional directory lists multiple archive formats.", "domain": "directory.example.test", "score": 0.7 }, "relevance": 1 }
+    ]},
+    { "id": "developer-001", "queryClass": "developer", "query": "How does the fictional Zephyr API paginate records?", "answerable": true, "candidates": [
+      { "result": { "title": "Zephyr API pagination reference", "url": "https://docs.example.test/zephyr/pagination", "snippet": "The fictional Zephyr API uses an after token to paginate records.", "domain": "docs.example.test", "score": 0.8 }, "relevance": 3 },
+      { "result": { "title": "Synthetic Zephyr release notes", "url": "https://release.example.test/zephyr", "snippet": "Fictional release notes mention pagination changes in Zephyr.", "domain": "release.example.test", "score": 0.7 }, "relevance": 2 },
+      { "result": { "title": "Synthetic API style overview", "url": "https://style.example.test/api", "snippet": "A fictional overview describes API naming conventions.", "domain": "style.example.test", "score": 0.6 }, "relevance": 0 }
+    ]},
+    { "id": "developer-002", "queryClass": "developer", "query": "What parameters does the fictional Pika SDK retry option accept?", "answerable": true, "candidates": [
+      { "result": { "title": "Synthetic Pika SDK retry options", "url": "https://sdk.example.test/pika/retry", "snippet": "The fictional Pika SDK retry option accepts attempts and delay values.", "domain": "sdk.example.test", "score": 0.8 }, "relevance": 3 },
+      { "result": { "title": "Synthetic Pika SDK quickstart", "url": "https://quickstart.example.test/pika", "snippet": "A fictional quickstart installs the Pika SDK.", "domain": "quickstart.example.test", "score": 0.7 }, "relevance": 1 }
+    ]},
+    { "id": "developer-003", "queryClass": "developer", "query": "How does fictional Nori v2 handle empty batches?", "answerable": true, "candidates": [
+      { "result": { "title": "Nori version 2 empty batch behavior", "url": "https://nori.example.test/v2/batches", "snippet": "The fictional Nori v2 API returns an empty list for an empty batch.", "domain": "nori.example.test", "score": 0.8 }, "relevance": 3 },
+      { "result": { "title": "Synthetic Nori v1 batch guide", "url": "https://nori.example.test/v1/batches", "snippet": "A fictional Nori v1 guide describes batch requests.", "domain": "nori.example.test", "score": 0.7 }, "relevance": 1 }
+    ]},
+    { "id": "academic-001", "queryClass": "academic", "query": "What synthetic result did the fictional Marigold trial report?", "answerable": true, "candidates": [
+      { "result": { "title": "Synthetic Marigold trial summary", "url": "https://papers.example.test/marigold-trial", "snippet": "The fictional Marigold trial reported a small simulated change in sample brightness.", "domain": "papers.example.test", "score": 0.8 }, "relevance": 3 },
+      { "result": { "title": "Synthetic Marigold protocol", "url": "https://methods.example.test/marigold", "snippet": "A fictional protocol outlines the simulated Marigold trial design.", "domain": "methods.example.test", "score": 0.7 }, "relevance": 2 }
+    ]},
+    { "id": "academic-002", "queryClass": "academic", "query": "How many fictional Cedar study samples were simulated?", "answerable": true, "candidates": [
+      { "result": { "title": "Synthetic Cedar study sample count", "url": "https://cedar.example.test/study", "snippet": "The fictional Cedar study simulated forty sample records.", "domain": "cedar.example.test", "score": 0.8 }, "relevance": 3 },
+      { "result": { "title": "Synthetic sample methods glossary", "url": "https://methods.example.test/samples", "snippet": "A fictional glossary defines sample methods.", "domain": "methods.example.test", "score": 0.6 }, "relevance": 0 }
+    ]},
+    { "id": "academic-003", "queryClass": "academic", "query": "What fictional instrument measured the Tallow simulation?", "answerable": false, "candidates": [
+      { "result": { "title": "Synthetic Tallow simulation overview", "url": "https://tallow.example.test/overview", "snippet": "The fictional Tallow simulation reports no instrument name.", "domain": "tallow.example.test", "score": 0.8 }, "relevance": 0 }
+    ]},
+    { "id": "news-001", "queryClass": "news", "query": "What did the fictional Ember town announce about its bridge?", "answerable": true, "candidates": [
+      { "result": { "title": "Synthetic Ember town bridge announcement", "url": "https://news.example.test/ember-bridge", "snippet": "The fictional Ember town announced a bridge inspection for its imaginary river crossing.", "domain": "news.example.test", "score": 0.8 }, "relevance": 3 },
+      { "result": { "title": "Synthetic Ember town notice archive", "url": "https://archive.example.test/ember", "snippet": "A fictional archive lists unrelated town notices.", "domain": "archive.example.test", "score": 0.7 }, "relevance": 0 }
+    ]},
+    { "id": "news-002", "queryClass": "news", "query": "Which fictional station opened in the town of Fable?", "answerable": true, "candidates": [
+      { "result": { "title": "Synthetic Fable station opening", "url": "https://bulletin.example.test/fable-station", "snippet": "The fictional town of Fable opened the invented North Loop station.", "domain": "bulletin.example.test", "score": 0.8 }, "relevance": 3 },
+      { "result": { "title": "Synthetic station directory", "url": "https://directory.example.test/stations", "snippet": "A fictional directory lists transit stations.", "domain": "directory.example.test", "score": 0.7 }, "relevance": 1 }
+    ]},
+    { "id": "news-003", "queryClass": "news", "query": "What fictional schedule change did the Quartz harbor report?", "answerable": true, "candidates": [
+      { "result": { "title": "Synthetic Quartz harbor schedule update", "url": "https://harbor.example.test/quartz", "snippet": "The fictional Quartz harbor shifted its imaginary ferry schedule by one hour.", "domain": "harbor.example.test", "score": 0.8 }, "relevance": 3 },
+      { "result": { "title": "Synthetic harbor visitor guide", "url": "https://visit.example.test/harbor", "snippet": "A fictional visitor guide describes harbor facilities.", "domain": "visit.example.test", "score": 0.6 }, "relevance": 0 }
+    ]},
+    { "id": "multi-part-001", "queryClass": "multi-part", "query": "Name the fictional Rill sensor and state what its amber light means", "answerable": true, "candidates": [
+      { "result": { "title": "Synthetic Rill sensor amber light guide", "url": "https://rill.example.test/sensor", "snippet": "The fictional Rill sensor uses an amber light to indicate a pending calibration cycle.", "domain": "rill.example.test", "score": 0.8 }, "relevance": 3 },
+      { "result": { "title": "Synthetic calibration glossary", "url": "https://glossary.example.test/calibration", "snippet": "A fictional glossary defines calibration terms.", "domain": "glossary.example.test", "score": 0.7 }, "relevance": 1 }
+    ]},
+    { "id": "multi-part-002", "queryClass": "multi-part", "query": "When did fictional Willow launch and which region received it first?", "answerable": true, "candidates": [
+      { "result": { "title": "Synthetic Willow launch and region record", "url": "https://willow.example.test/launch", "snippet": "The fictional Willow service launched in 2044 and first appeared in the imaginary Delta region.", "domain": "willow.example.test", "score": 0.8 }, "relevance": 3 },
+      { "result": { "title": "Synthetic Willow service overview", "url": "https://willow.example.test/about", "snippet": "A fictional overview describes Willow service features.", "domain": "willow.example.test", "score": 0.7 }, "relevance": 1 }
+    ]},
+    { "id": "multi-part-003", "queryClass": "multi-part", "query": "What fictional Sable kit ships with the device and how is it powered?", "answerable": true, "candidates": [
+      { "result": { "title": "Synthetic Sable device package", "url": "https://sable.example.test/package", "snippet": "The fictional Sable device ships with a paper guide and runs on a replaceable cell.", "domain": "sable.example.test", "score": 0.8 }, "relevance": 3 },
+      { "result": { "title": "Synthetic cell glossary", "url": "https://glossary.example.test/cells", "snippet": "A fictional glossary describes replaceable cells.", "domain": "glossary.example.test", "score": 0.7 }, "relevance": 1 }
+    ]},
+    { "id": "ambiguous-follow-up-001", "queryClass": "ambiguous-follow-up", "query": "What is its fictional storage limit?", "answerable": true, "candidates": [
+      { "result": { "title": "Synthetic Nacre device storage limit", "url": "https://nacre.example.test/storage", "snippet": "Given the synthetic conversation subject Nacre device, its fictional storage limit is 32 units.", "domain": "nacre.example.test", "score": 0.8 }, "relevance": 3 },
+      { "result": { "title": "Synthetic storage terminology", "url": "https://terms.example.test/storage", "snippet": "A fictional page defines storage terminology.", "domain": "terms.example.test", "score": 0.7 }, "relevance": 0 }
+    ]},
+    { "id": "ambiguous-follow-up-002", "queryClass": "ambiguous-follow-up", "query": "When did that fictional feature arrive?", "answerable": true, "candidates": [
+      { "result": { "title": "Synthetic Lattice feature release record", "url": "https://lattice.example.test/release", "snippet": "Given the synthetic conversation subject Lattice, its fictional grid feature arrived in 2041.", "domain": "lattice.example.test", "score": 0.8 }, "relevance": 3 },
+      { "result": { "title": "Synthetic Lattice overview", "url": "https://lattice.example.test/about", "snippet": "A fictional page describes Lattice without a release date.", "domain": "lattice.example.test", "score": 0.7 }, "relevance": 1 }
+    ]},
+    { "id": "ambiguous-follow-up-003", "queryClass": "ambiguous-follow-up", "query": "Does the fictional system support that option?", "answerable": false, "candidates": [
+      { "result": { "title": "Synthetic generic system guide", "url": "https://system.example.test/guide", "snippet": "A fictional generic guide does not identify the conversation's system or option.", "domain": "system.example.test", "score": 0.8 }, "relevance": 0 }
+    ]},
+    { "id": "duplicates-001", "queryClass": "factual", "query": "What fictional unit does the Morrow scale display?", "answerable": true, "candidates": [
+      { "result": { "title": "Synthetic Morrow scale display", "url": "https://morrow.example.test/scale", "snippet": "The fictional Morrow scale displays invented units called glints.", "domain": "morrow.example.test", "score": 0.8 }, "relevance": 3, "duplicateGroupId": "morrow-scale-copy" },
+      { "result": { "title": "Synthetic copied Morrow scale display", "url": "https://copy.example.test/morrow-scale", "snippet": "A fictional syndicated copy repeats the Morrow scale glint detail.", "domain": "copy.example.test", "score": 0.8 }, "relevance": 2, "duplicateGroupId": "morrow-scale-copy" },
+      { "result": { "title": "Synthetic Morrow reference", "url": "https://morrow.example.test/scale/?utm_source=synthetic", "snippet": "A fictional tracking URL repeats the Morrow scale note.", "domain": "morrow.example.test", "score": 0.8 }, "relevance": 1 }
+    ]}
+  ]
+}
