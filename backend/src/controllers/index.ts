@@ -41,6 +41,17 @@ export {
 } from './research-project.controller.js';
 export { reattachStream } from './reattach-stream.controller.js';
 export {
+  listSourceCollections,
+  createSourceCollection,
+  getSourceCollection,
+  updateSourceCollection,
+  deleteSourceCollection,
+  listSourceCollectionItems,
+  addSourceCollectionItem,
+  importProjectSourceToCollection,
+  deleteSourceCollectionItem,
+} from './source-collection.controller.js';
+export {
   uploadDocument,
   getSummary,
   getKeyPoints,

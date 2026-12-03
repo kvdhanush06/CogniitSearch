@@ -8,6 +8,15 @@ export { chatApi, ChatApiService } from './chat.api.js';
 export { conversationApi, ConversationApiService } from './conversation.api.js';
 export { conversationsApi, ConversationListService } from './conversations.api.js';
 export { researchProjectApi, ResearchProjectApi } from './research-project.api.js';
+export { sourceCollectionApi, SourceCollectionApi } from './source-collection.api.js';
+export type {
+  SourceCollection,
+  SourceCollectionItem,
+  SourceCollectionInput,
+  SourceCollectionItemInput,
+  SourceCollectionScope,
+  CollectionSourceType,
+} from './source-collection.api.js';
 export type {
   ResearchProject,
   ResearchProjectDetail,
