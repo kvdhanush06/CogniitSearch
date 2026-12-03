@@ -76,6 +76,7 @@ export class ConversationRepository {
     }
 
     const { data, error } = await query
+      .order('pinned', { ascending: false })
       .order('updated_at', { ascending: false })
       .range(offset, offset + limit - 1);
 
@@ -329,7 +330,9 @@ export class ConversationRepository {
     ] as Conversation[]) {
       if (includeArchived || !conversation.archived) unique.set(conversation.id, conversation);
     }
-    return [...unique.values()].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    return [...unique.values()].sort(
+      (a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_at.localeCompare(a.updated_at),
+    );
   }
 
   async branchConversation(
@@ -338,34 +341,15 @@ export class ConversationRepository {
     newTitle: string,
     newQuery: string,
   ): Promise<Conversation | null> {
-    // First verify ownership
-    const original = await this.findByIdForUser(id, userId);
-    if (!original) {
-      return null;
-    }
-
-    // Create a new conversation with the same structure but different title/query
-    const { data: branched, error } = await supabaseAdmin
-      .from(TABLES.CONVERSATIONS)
-      .insert({
-        user_id: userId,
-        title: newTitle,
-        query: newQuery,
-        status: original.status,
-        archived: false,
-        pinned: false,
-        last_accessed_at: new Date().toISOString(),
-        message_count: 0,
-        context_tokens: 0,
-      })
-      .select('*')
-      .single();
-
+    const { data: branchedId, error } = await supabaseAdmin.rpc(
+      'duplicate_conversation_with_messages',
+      { p_conversation_id: id, p_user_id: userId, p_title: newTitle, p_new_query: newQuery },
+    );
     if (error) {
       throw new Error(`ConversationRepository.branchConversation failed: ${error.message}`);
     }
-
-    return branched as Conversation | null;
+    if (typeof branchedId !== 'string') return null;
+    return this.findByIdForUser(branchedId, userId);
   }
 
   async duplicateConversation(
@@ -373,34 +357,15 @@ export class ConversationRepository {
     userId: string,
     newTitle: string,
   ): Promise<Conversation | null> {
-    // First verify ownership
-    const original = await this.findByIdForUser(id, userId);
-    if (!original) {
-      return null;
-    }
-
-    // Create a new conversation with the same query but new title
-    const { data: duplicated, error } = await supabaseAdmin
-      .from(TABLES.CONVERSATIONS)
-      .insert({
-        user_id: userId,
-        title: newTitle,
-        query: original.query,
-        status: original.status,
-        archived: false,
-        pinned: false,
-        last_accessed_at: new Date().toISOString(),
-        message_count: 0,
-        context_tokens: 0,
-      })
-      .select('*')
-      .single();
-
+    const { data: duplicatedId, error } = await supabaseAdmin.rpc(
+      'duplicate_conversation_with_messages',
+      { p_conversation_id: id, p_user_id: userId, p_title: newTitle, p_new_query: null },
+    );
     if (error) {
       throw new Error(`ConversationRepository.duplicateConversation failed: ${error.message}`);
     }
-
-    return duplicated as Conversation | null;
+    if (typeof duplicatedId !== 'string') return null;
+    return this.findByIdForUser(duplicatedId, userId);
   }
 
   async getConversationStats(userId: string): Promise<{

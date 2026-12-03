@@ -1,6 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { MessageSquare, Plus, Trash2, Loader2, AlertTriangle } from 'lucide-react';
+import {
+  MessageSquare,
+  Plus,
+  Trash2,
+  Loader2,
+  AlertTriangle,
+  Archive,
+  Copy,
+  Pin,
+  Search,
+} from 'lucide-react';
+import { conversationsApi } from '@/api';
 import { useConversations } from '@/hooks';
 import { useChatStore, useChatSessionStore } from '@/store';
 import { Button } from '@/components/ui/button';
@@ -15,7 +26,7 @@ interface ConversationSidebarProps {
 }
 
 export function ConversationSidebar({ isOpen, onClose: _onClose }: ConversationSidebarProps) {
-  const { conversations, isLoading, refresh, remove } = useConversations();
+  const { conversations, isLoading, error, refresh, search, remove } = useConversations();
   const navigate = useNavigate();
   const { id: activeId } = useParams<{ id?: string }>();
   const clearChat = useChatStore((s) => s.clearChat);
@@ -27,20 +38,39 @@ export function ConversationSidebar({ isOpen, onClose: _onClose }: ConversationS
   // window.confirm() was jarring and inconsistent with the rest of
   // the UI's design language.
   const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
+  const [includeArchived, setIncludeArchived] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameTitle, setRenameTitle] = useState('');
+  const [branchTarget, setBranchTarget] = useState<{
+    id: string;
+    title: string;
+    query: string;
+  } | null>(null);
+
+  async function runAction(action: () => Promise<void>): Promise<void> {
+    setActionError(null);
+    try {
+      await action();
+    } catch {
+      setActionError('Could not update this conversation. Please try again.');
+    }
+  }
 
   useEffect(() => {
-    if (isOpen) void refresh();
-  }, [isOpen, refresh]);
+    if (isOpen) void refresh(includeArchived);
+  }, [isOpen, includeArchived, refresh]);
 
   // Refresh when ChatPage signals a chat just completed. We don't gate
   // on `isOpen` here so the list is fresh whenever the user opens it next.
   useEffect(() => {
     const onRefresh = () => {
-      void refresh();
+      void refresh(includeArchived);
     };
     window.addEventListener('cogniit:conversations:refresh', onRefresh);
     return () => window.removeEventListener('cogniit:conversations:refresh', onRefresh);
-  }, [refresh]);
+  }, [refresh, includeArchived]);
 
   if (!isOpen) return null;
 
@@ -71,6 +101,45 @@ export function ConversationSidebar({ isOpen, onClose: _onClose }: ConversationS
             New conversation
           </Button>
         </div>
+        <form
+          className="space-y-2 px-3 pb-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void search(searchText, includeArchived);
+          }}
+        >
+          <div className="flex gap-2">
+            <input
+              aria-label="Search conversations"
+              type="search"
+              value={searchText}
+              onChange={(event) => setSearchText(event.target.value)}
+              placeholder="Search history"
+              className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1.5 text-xs"
+            />
+            <Button
+              type="submit"
+              variant="outline"
+              size="icon"
+              aria-label="Search conversation history"
+            >
+              <Search className="h-4 w-4" />
+            </Button>
+          </div>
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={includeArchived}
+              onChange={(event) => setIncludeArchived(event.target.checked)}
+            />
+            Include archived conversations
+          </label>
+        </form>
+        {(error || actionError) && (
+          <p className="px-3 pb-2 text-xs text-destructive" role="alert">
+            {actionError || error}
+          </p>
+        )}
         <Separator />
         <ScrollArea className="flex-1">
           {isLoading && conversations.length === 0 ? (
@@ -98,21 +167,133 @@ export function ConversationSidebar({ isOpen, onClose: _onClose }: ConversationS
                       )}
                     >
                       <MessageSquare className="mt-0.5 h-4 w-4 flex-shrink-0 text-muted-foreground" />
-                      <button
-                        type="button"
-                        onClick={() => void navigate(`/chat/${conv.id}`)}
-                        className="min-w-0 flex-1 cursor-pointer bg-transparent text-left"
-                      >
-                        <p
-                          className="line-clamp-2 break-words font-medium leading-snug"
-                          title={conv.title || conv.query}
+                      {renamingId === conv.id ? (
+                        <form
+                          className="min-w-0 flex-1 space-y-1"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            if (!renameTitle.trim()) return;
+                            void runAction(async () => {
+                              await conversationsApi.rename(conv.id, renameTitle.trim());
+                              setRenamingId(null);
+                              await refresh(includeArchived);
+                            });
+                          }}
                         >
-                          {conv.title || conv.query}
-                        </p>
-                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                          {new Date(conv.updated_at).toLocaleString()}
-                        </p>
-                      </button>
+                          <input
+                            aria-label="Conversation title"
+                            value={renameTitle}
+                            onChange={(event) => setRenameTitle(event.target.value)}
+                            maxLength={120}
+                            autoFocus
+                            className="w-full rounded border bg-background px-2 py-1 text-xs"
+                          />
+                          <div className="flex gap-2">
+                            <button type="submit" className="text-xs text-primary">
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              className="text-xs text-muted-foreground"
+                              onClick={() => setRenamingId(null)}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void navigate(`/chat/${conv.id}`)}
+                          className="min-w-0 flex-1 cursor-pointer bg-transparent text-left"
+                        >
+                          <p
+                            className="line-clamp-2 break-words font-medium leading-snug"
+                            title={conv.title || conv.query}
+                          >
+                            {conv.pinned && (
+                              <Pin className="mr-1 inline h-3 w-3" aria-label="Pinned" />
+                            )}
+                            {conv.title || conv.query}
+                          </p>
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                            {new Date(conv.updated_at).toLocaleString()}
+                          </p>
+                        </button>
+                      )}
+                      <details className="absolute right-10 top-2">
+                        <summary
+                          aria-label={`Manage conversation ${conv.title || conv.query}`}
+                          className="flex h-7 w-7 cursor-pointer list-none items-center justify-center rounded-md text-muted-foreground hover:bg-accent focus-visible:outline focus-visible:outline-2"
+                        >
+                          •••
+                        </summary>
+                        <div className="absolute right-0 z-20 mt-1 grid min-w-36 gap-1 rounded-md border bg-popover p-1 text-popover-foreground shadow-lg">
+                          <button
+                            type="button"
+                            className="rounded px-2 py-1.5 text-left text-xs hover:bg-accent"
+                            onClick={(event) => {
+                              setRenameTitle(conv.title || conv.query);
+                              setRenamingId(conv.id);
+                              event.currentTarget.closest('details')?.removeAttribute('open');
+                            }}
+                          >
+                            Rename
+                          </button>
+                          <button
+                            type="button"
+                            className="rounded px-2 py-1.5 text-left text-xs hover:bg-accent"
+                            onClick={(event) => {
+                              setBranchTarget({
+                                id: conv.id,
+                                title: `Branch of ${conv.title || conv.query}`.slice(0, 120),
+                                query: '',
+                              });
+                              event.currentTarget.closest('details')?.removeAttribute('open');
+                            }}
+                          >
+                            Branch with a new question…
+                          </button>
+                          <button
+                            type="button"
+                            className="rounded px-2 py-1.5 text-left text-xs hover:bg-accent"
+                            onClick={() =>
+                              void runAction(async () => {
+                                await conversationsApi.pin(conv.id, !conv.pinned);
+                                await refresh(includeArchived);
+                              })
+                            }
+                          >
+                            <Pin className="mr-1 inline h-3 w-3" /> {conv.pinned ? 'Unpin' : 'Pin'}
+                          </button>
+                          <button
+                            type="button"
+                            className="rounded px-2 py-1.5 text-left text-xs hover:bg-accent"
+                            onClick={() =>
+                              void runAction(async () => {
+                                await conversationsApi.archive(conv.id, !conv.archived);
+                                await refresh(includeArchived);
+                              })
+                            }
+                          >
+                            <Archive className="mr-1 inline h-3 w-3" />{' '}
+                            {conv.archived ? 'Restore' : 'Archive'}
+                          </button>
+                          <button
+                            type="button"
+                            className="rounded px-2 py-1.5 text-left text-xs hover:bg-accent"
+                            onClick={() =>
+                              void runAction(async () => {
+                                const { conversation } = await conversationsApi.duplicate(conv.id);
+                                await refresh(includeArchived);
+                                await navigate(`/chat/${conversation.id}`);
+                              })
+                            }
+                          >
+                            <Copy className="mr-1 inline h-3 w-3" /> Duplicate
+                          </button>
+                        </div>
+                      </details>
                       <button
                         type="button"
                         aria-label="Delete conversation"
@@ -153,7 +334,107 @@ export function ConversationSidebar({ isOpen, onClose: _onClose }: ConversationS
           }
         }}
       />
+      <BranchConversationModal
+        target={branchTarget}
+        onCancel={() => setBranchTarget(null)}
+        onCreated={async (id) => {
+          setBranchTarget(null);
+          await refresh(includeArchived);
+          await navigate(`/chat/${id}`);
+        }}
+      />
     </>
+  );
+}
+
+function BranchConversationModal({
+  target,
+  onCancel,
+  onCreated,
+}: {
+  target: { id: string; title: string; query: string } | null;
+  onCancel: () => void;
+  onCreated: (id: string) => Promise<void>;
+}) {
+  const ref = useRef<HTMLDialogElement | null>(null);
+  const [title, setTitle] = useState('');
+  const [query, setQuery] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (target && !dialog.open) dialog.showModal();
+    if (!target && dialog.open) dialog.close();
+    if (target) {
+      setTitle(target.title);
+      setQuery(target.query);
+      setError(null);
+    }
+  }, [target]);
+
+  return (
+    <dialog ref={ref} onClose={onCancel} className="p-0 backdrop:bg-black/50">
+      <Card className="w-[min(92vw,36rem)] border-0 shadow-xl">
+        <CardContent className="p-6">
+          <h2 className="text-lg font-semibold">Branch conversation</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            The new conversation keeps the existing messages and sources, then continues with your
+            new question.
+          </p>
+          <form
+            className="mt-4 grid gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!target || !title.trim() || !query.trim()) return;
+              setBusy(true);
+              setError(null);
+              void conversationsApi
+                .branch(target.id, title.trim(), query.trim())
+                .then(({ conversation }) => onCreated(conversation.id))
+                .catch(() => setError('Could not branch this conversation. Please try again.'))
+                .finally(() => setBusy(false));
+            }}
+          >
+            <label className="grid gap-1 text-sm">
+              Title
+              <input
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                maxLength={120}
+                required
+                className="rounded-md border bg-background px-3 py-2"
+              />
+            </label>
+            <label className="grid gap-1 text-sm">
+              New question
+              <textarea
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                maxLength={500}
+                required
+                rows={3}
+                className="rounded-md border bg-background px-3 py-2"
+              />
+            </label>
+            {error && (
+              <p className="text-sm text-destructive" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={busy || !title.trim() || !query.trim()}>
+                {busy ? 'Creating…' : 'Create branch'}
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+    </dialog>
   );
 }
 

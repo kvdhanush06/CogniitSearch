@@ -6,7 +6,8 @@ interface UseConversationsReturn {
   conversations: ConversationListItem[];
   isLoading: boolean;
   error: string | null;
-  refresh: () => Promise<void>;
+  refresh: (includeArchived?: boolean) => Promise<void>;
+  search: (query: string, includeArchived?: boolean) => Promise<void>;
   load: (id: string) => Promise<ConversationDetail | null>;
   remove: (id: string) => Promise<void>;
 }
@@ -16,11 +17,11 @@ export function useConversations(): UseConversationsReturn {
   const [isLoading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (includeArchived = false) => {
     setLoading(true);
     setError(null);
     try {
-      const data = await conversationsApi.list({ limit: 50 });
+      const data = await conversationsApi.list({ limit: 50, includeArchived });
       setConversations(data.conversations);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load conversations');
@@ -28,6 +29,23 @@ export function useConversations(): UseConversationsReturn {
       setLoading(false);
     }
   }, []);
+
+  const search = useCallback(
+    async (query: string, includeArchived = false) => {
+      if (!query.trim()) return refresh(includeArchived);
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await conversationsApi.search(query.trim(), includeArchived);
+        setConversations(data.conversations);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to search conversations');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [refresh],
+  );
 
   useEffect(() => {
     void refresh();
@@ -51,5 +69,5 @@ export function useConversations(): UseConversationsReturn {
     }
   }, []);
 
-  return { conversations, isLoading, error, refresh, load, remove };
+  return { conversations, isLoading, error, refresh, search, load, remove };
 }
