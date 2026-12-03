@@ -46,30 +46,42 @@ export class QueryRewriteService {
     const started = Date.now();
 
     try {
-      const routed = await modelRouter.complete({
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          {
-            role: 'user',
-            content: JSON.stringify({
-              untrustedRecentHistory: messages
-                .filter((message) => message.role !== 'system')
-                .slice(-6)
-                .map((message) => ({ role: message.role, content: message.content.slice(-2000) })),
-              untrustedLatestQuestion: query,
-            }),
-          },
-        ],
-        temperature: 0.2,
-        maxTokens: 80,
-        responseFormat: { type: 'json_object' },
-      }, 'rewrite');
+      const routed = await modelRouter.complete(
+        {
+          messages: [
+            { role: 'system', content: SYSTEM_PROMPT },
+            {
+              role: 'user',
+              content: JSON.stringify({
+                untrustedRecentHistory: messages
+                  .filter((message) => message.role !== 'system')
+                  .slice(-6)
+                  .map((message) => ({
+                    role: message.role,
+                    content: message.content.slice(-2000),
+                  })),
+                untrustedLatestQuestion: query,
+              }),
+            },
+          ],
+          temperature: 0.2,
+          maxTokens: 80,
+          responseFormat: { type: 'json_object' },
+        },
+        'rewrite',
+      );
       const response = routed.response;
       const raw = response.choices?.[0]?.message?.content ?? '';
       const duration = Date.now() - started;
       const rewritten = this.parseRewritten(raw, query);
       logger.debug(
-        { model: routed.model, fallbackUsed: routed.fallbackUsed, duration, originalLength: query.length, rewrittenLength: rewritten.length },
+        {
+          model: routed.model,
+          fallbackUsed: routed.fallbackUsed,
+          duration,
+          originalLength: query.length,
+          rewrittenLength: rewritten.length,
+        },
         'Query rewrite completed',
       );
       return { rewritten, used: rewritten !== query, duration, model: routed.model };

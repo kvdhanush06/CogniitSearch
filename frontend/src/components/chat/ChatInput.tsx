@@ -103,6 +103,7 @@ export function ChatInput({
           <option value="academic">Academic Search</option>
           <option value="news">News Search</option>
           <option value="developer">Developer Search</option>
+          <option value="compare">Compare</option>
         </select>
         <details className="group relative">
           <summary className="cursor-pointer rounded-md border border-input px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground">
