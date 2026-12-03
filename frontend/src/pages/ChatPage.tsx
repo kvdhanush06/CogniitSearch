@@ -4,6 +4,7 @@ import { Menu, X } from 'lucide-react';
 import { useChat } from '@/hooks';
 import { useChatStore, useUIStore } from '@/store';
 import type { SourceAttribution, ConversationMessage, SearchMode, SearchOptions } from '@/api';
+import { researchProjectApi } from '@/api';
 import {
   ChatInput,
   ChatMessage,
@@ -58,6 +59,8 @@ export function ChatPage({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   // Guard against React StrictMode double-invoking the auto-submit effect.
   const autoSubmittedQueryRef = useRef<string | null>(null);
+  const linkedProjectConversationRef = useRef<string | null>(null);
+  const [projectLinkError, setProjectLinkError] = useState<string | null>(null);
   // The current session being shown. Starts null; populated by
   // auto-submit / first send / reattach.
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -78,6 +81,7 @@ export function ChatPage({
   // Track the conversation id from the URL so the page can reattach
   // to a live or completed stream when the user reloads.
   const conversationIdFromUrl = params.id ?? initialConversationId ?? null;
+  const projectIdForNewChat = searchParams.get('projectId');
 
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
@@ -147,6 +151,32 @@ export function ChatPage({
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuery]);
+
+  useEffect(() => {
+    const conversationId = active.conversationId;
+    if (
+      !projectIdForNewChat ||
+      !conversationId ||
+      !activeSessionId ||
+      active.sessionId !== activeSessionId
+    ) {
+      return;
+    }
+    const linkKey = `${projectIdForNewChat}:${conversationId}`;
+    if (linkedProjectConversationRef.current === linkKey) return;
+    linkedProjectConversationRef.current = linkKey;
+    void researchProjectApi
+      .addConversation(projectIdForNewChat, conversationId)
+      .then(() => window.dispatchEvent(new CustomEvent('cogniit:conversations:refresh')))
+      .catch((linkError: unknown) => {
+        linkedProjectConversationRef.current = null;
+        setProjectLinkError(
+          linkError instanceof Error
+            ? `The conversation started but could not be linked to the project: ${linkError.message}`
+            : 'The conversation started but could not be linked to the project.',
+        );
+      });
+  }, [active.conversationId, active.sessionId, activeSessionId, projectIdForNewChat]);
 
   // Once a session's conversationId is known, mirror it into the URL
   // bar so the user can share / reload — but **without** triggering
@@ -290,6 +320,14 @@ export function ChatPage({
 
         <div className="flex-1 overflow-y-auto">
           <div className="mx-auto max-w-3xl space-y-6 px-4 py-8">
+            {projectLinkError && (
+              <p
+                role="alert"
+                className="rounded-md border border-destructive/40 p-3 text-sm text-destructive"
+              >
+                {projectLinkError}
+              </p>
+            )}
             {visibleMessages.length === 0 && !active.isStreaming && (
               <div className="flex h-[60vh] items-center justify-center">
                 <div className="text-center">
