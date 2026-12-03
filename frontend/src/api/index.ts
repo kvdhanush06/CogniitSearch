@@ -12,6 +12,7 @@ export type {
   ResearchProject,
   ResearchProjectDetail,
   ProjectNote,
+  ProjectFinding,
   ProjectSource,
   ProjectConversation,
   ProjectReport,

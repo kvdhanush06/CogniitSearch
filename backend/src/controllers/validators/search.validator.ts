@@ -128,6 +128,36 @@ export const projectNoteCreateSchema = strictObject({
   title: z.string().trim().min(1).max(200),
   content: z.string().max(20000).default(''),
 });
+export const projectFindingCreateSchema = strictObject({
+  title: z.string().trim().min(1).max(200),
+  content: z.string().max(20000).default(''),
+  status: z.enum(['draft', 'supported', 'needs_review']).default('draft'),
+  sources: z
+    .array(
+      strictObject({
+        sourceId: z.string().uuid(),
+        evidenceExcerpt: z.string().max(12000).optional(),
+      }),
+    )
+    .max(50)
+    .default([]),
+}).superRefine((finding, context) => {
+  if (finding.status === 'supported' && finding.sources.length === 0) {
+    context.addIssue({
+      code: 'custom',
+      message: 'A supported finding must link at least one saved project source',
+      path: ['sources'],
+    });
+  }
+});
+export const projectFindingUpdateSchema = strictObject({
+  title: z.string().trim().min(1).max(200).optional(),
+  content: z.string().max(20000).optional(),
+  status: z.enum(['draft', 'supported', 'needs_review']).optional(),
+});
+export const projectFindingParamsSchema = projectParamsSchema.extend({
+  findingId: z.string().uuid('Invalid project finding ID format'),
+});
 export const projectSourceCreateSchema = strictObject({
   url: z
     .string()

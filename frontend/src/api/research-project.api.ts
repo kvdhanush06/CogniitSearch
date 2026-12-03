@@ -18,6 +18,25 @@ export interface ProjectNote {
   updated_at: string;
 }
 
+export interface ProjectFinding {
+  id: string;
+  title: string;
+  content: string;
+  status: 'draft' | 'supported' | 'needs_review';
+  created_at: string;
+  updated_at: string;
+  research_project_finding_sources: Array<{
+    source_id: string;
+    evidence_excerpt: string | null;
+    research_project_sources: {
+      id: string;
+      title: string;
+      url: string;
+      canonical_url: string | null;
+    };
+  }>;
+}
+
 export interface ProjectSource {
   id: string;
   url: string;
@@ -58,6 +77,7 @@ export interface ResearchProjectDetail {
   conversations: ProjectConversation[];
   sources: ProjectSource[];
   notes: ProjectNote[];
+  findings: ProjectFinding[];
   reports: ProjectReport[];
 }
 
@@ -106,6 +126,30 @@ export class ResearchProjectApi {
 
   deleteNote(id: string, noteId: string): Promise<void> {
     return apiClient.delete(`/projects/${id}/notes/${noteId}`);
+  }
+
+  createFinding(
+    id: string,
+    input: {
+      title: string;
+      content: string;
+      status: ProjectFinding['status'];
+      sources: Array<{ sourceId: string; evidenceExcerpt?: string }>;
+    },
+  ): Promise<{ finding: ProjectFinding }> {
+    return apiClient.post(`/projects/${id}/findings`, input);
+  }
+
+  updateFinding(
+    id: string,
+    findingId: string,
+    input: Partial<Pick<ProjectFinding, 'title' | 'content' | 'status'>>,
+  ): Promise<{ finding: ProjectFinding }> {
+    return apiClient.patch(`/projects/${id}/findings/${findingId}`, input);
+  }
+
+  deleteFinding(id: string, findingId: string): Promise<void> {
+    return apiClient.delete(`/projects/${id}/findings/${findingId}`);
   }
 
   saveSource(

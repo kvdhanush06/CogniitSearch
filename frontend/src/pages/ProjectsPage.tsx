@@ -5,6 +5,7 @@ import type {
   ConversationListItem,
   ConversationListResponse,
   ProjectNote,
+  ProjectFinding,
   ProjectSource,
   ResearchProject,
   ResearchProjectDetail,
@@ -25,6 +26,10 @@ export function ProjectsPage() {
   const [newName, setNewName] = useState('');
   const [noteTitle, setNoteTitle] = useState('');
   const [noteContent, setNoteContent] = useState('');
+  const [findingTitle, setFindingTitle] = useState('');
+  const [findingContent, setFindingContent] = useState('');
+  const [findingStatus, setFindingStatus] = useState<ProjectFinding['status']>('draft');
+  const [findingSourceIds, setFindingSourceIds] = useState<string[]>([]);
   const [sourceUrl, setSourceUrl] = useState('');
   const [sourceTitle, setSourceTitle] = useState('');
   const [sourceExcerpt, setSourceExcerpt] = useState('');
@@ -120,6 +125,28 @@ export function ProjectsPage() {
       });
       setNoteTitle('');
       setNoteContent('');
+      await refreshDetail(detail.project.id);
+    });
+  }
+
+  async function addFinding(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    if (!detail || !findingTitle.trim()) return;
+    await run(async () => {
+      await researchProjectApi.createFinding(detail.project.id, {
+        title: findingTitle.trim(),
+        content: findingContent,
+        status: findingStatus,
+        sources: findingSourceIds.map((sourceId) => ({
+          sourceId,
+          evidenceExcerpt:
+            detail.sources.find((source) => source.id === sourceId)?.evidence_excerpt ?? undefined,
+        })),
+      });
+      setFindingTitle('');
+      setFindingContent('');
+      setFindingStatus('draft');
+      setFindingSourceIds([]);
       await refreshDetail(detail.project.id);
     });
   }
@@ -484,6 +511,99 @@ export function ProjectsPage() {
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2 text-base">
                     <BookOpen className="h-4 w-4" />
+                    Findings
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <form onSubmit={(event) => void addFinding(event)} className="grid gap-2">
+                    <Input
+                      aria-label="Finding title"
+                      value={findingTitle}
+                      onChange={(event) => setFindingTitle(event.target.value)}
+                      maxLength={200}
+                      placeholder="Finding title"
+                    />
+                    <textarea
+                      aria-label="Finding content"
+                      value={findingContent}
+                      onChange={(event) => setFindingContent(event.target.value)}
+                      maxLength={20000}
+                      placeholder="Record the finding and its limitations"
+                      className="min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    />
+                    <label className="grid max-w-xs gap-1 text-sm">
+                      Evidence status
+                      <select
+                        value={findingStatus}
+                        onChange={(event) =>
+                          setFindingStatus(event.target.value as ProjectFinding['status'])
+                        }
+                        className="rounded-md border border-input bg-background px-3 py-2"
+                      >
+                        <option value="draft">Draft</option>
+                        <option value="supported">User marked supported</option>
+                        <option value="needs_review">Needs review</option>
+                      </select>
+                    </label>
+                    <fieldset className="grid gap-2 rounded-md border p-3">
+                      <legend className="px-1 text-sm">Link saved evidence</legend>
+                      {detail.sources.filter((source) => source.evidence_excerpt?.trim()).length ===
+                      0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          Save a source with an evidence excerpt before linking it to a finding.
+                        </p>
+                      ) : (
+                        detail.sources
+                          .filter((source) => source.evidence_excerpt?.trim())
+                          .map((source) => (
+                            <label key={source.id} className="flex items-start gap-2 text-sm">
+                              <input
+                                type="checkbox"
+                                checked={findingSourceIds.includes(source.id)}
+                                onChange={(event) =>
+                                  setFindingSourceIds((current) =>
+                                    event.target.checked
+                                      ? [...current, source.id]
+                                      : current.filter((id) => id !== source.id),
+                                  )
+                                }
+                              />
+                              <span>{source.title}</span>
+                            </label>
+                          ))
+                      )}
+                    </fieldset>
+                    <Button type="submit" variant="outline" disabled={busy || !findingTitle.trim()}>
+                      <Plus className="mr-2 h-4 w-4" />
+                      Save finding
+                    </Button>
+                  </form>
+                  <ProjectFindingList
+                    findings={detail.findings}
+                    onUpdate={(finding, title, content, status) =>
+                      void run(async () => {
+                        await researchProjectApi.updateFinding(detail.project.id, finding.id, {
+                          title,
+                          content,
+                          status,
+                        });
+                        await refreshDetail(detail.project.id);
+                      })
+                    }
+                    onDelete={(finding) =>
+                      void run(async () => {
+                        await researchProjectApi.deleteFinding(detail.project.id, finding.id);
+                        await refreshDetail(detail.project.id);
+                      })
+                    }
+                  />
+                </CardContent>
+              </Card>
+
+              <Card className="xl:col-span-2">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <BookOpen className="h-4 w-4" />
                     Saved sources
                   </CardTitle>
                 </CardHeader>
@@ -643,6 +763,129 @@ function ProjectNoteItem({
           size="icon"
           aria-label={`Delete note ${note.title}`}
           onClick={() => onDelete(note)}
+        >
+          <Trash2 className="h-4 w-4" />
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+function ProjectFindingList({
+  findings,
+  onUpdate,
+  onDelete,
+}: {
+  findings: ProjectFinding[];
+  onUpdate: (
+    finding: ProjectFinding,
+    title: string,
+    content: string,
+    status: ProjectFinding['status'],
+  ) => void;
+  onDelete: (finding: ProjectFinding) => void;
+}) {
+  if (findings.length === 0) {
+    return <p className="text-sm text-muted-foreground">No findings recorded yet.</p>;
+  }
+  return (
+    <ul className="space-y-3">
+      {findings.map((finding) => (
+        <ProjectFindingItem
+          key={finding.id}
+          finding={finding}
+          onUpdate={onUpdate}
+          onDelete={onDelete}
+        />
+      ))}
+    </ul>
+  );
+}
+
+function ProjectFindingItem({
+  finding,
+  onUpdate,
+  onDelete,
+}: {
+  finding: ProjectFinding;
+  onUpdate: (
+    finding: ProjectFinding,
+    title: string,
+    content: string,
+    status: ProjectFinding['status'],
+  ) => void;
+  onDelete: (finding: ProjectFinding) => void;
+}) {
+  const [title, setTitle] = useState(finding.title);
+  const [content, setContent] = useState(finding.content);
+  const [status, setStatus] = useState(finding.status);
+  return (
+    <li className="rounded-md border p-3">
+      <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+        <Input
+          aria-label={`Finding title ${finding.title}`}
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+          maxLength={200}
+        />
+        <select
+          aria-label={`Finding status ${finding.title}`}
+          value={status}
+          onChange={(event) => setStatus(event.target.value as ProjectFinding['status'])}
+          className="rounded-md border border-input bg-background px-3 py-2 text-sm"
+        >
+          <option value="draft">Draft</option>
+          <option value="supported">User marked supported</option>
+          <option value="needs_review">Needs review</option>
+        </select>
+      </div>
+      <textarea
+        aria-label={`Finding content ${finding.title}`}
+        value={content}
+        onChange={(event) => setContent(event.target.value)}
+        maxLength={20000}
+        className="mt-2 min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+      />
+      {finding.research_project_finding_sources.length > 0 && (
+        <ul className="mt-3 space-y-2 border-t pt-3 text-sm">
+          {finding.research_project_finding_sources.map((link) => (
+            <li key={link.source_id}>
+              <a
+                className="text-primary hover:underline"
+                href={
+                  link.research_project_sources.canonical_url || link.research_project_sources.url
+                }
+                target="_blank"
+                rel="noreferrer"
+              >
+                {link.research_project_sources.title}
+              </a>
+              {link.evidence_excerpt && (
+                <blockquote className="mt-1 border-l-2 pl-3 text-xs text-muted-foreground">
+                  {link.evidence_excerpt}
+                </blockquote>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-3 flex justify-between gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={
+            !title.trim() ||
+            (title === finding.title && content === finding.content && status === finding.status)
+          }
+          onClick={() => onUpdate(finding, title.trim(), content, status)}
+        >
+          Save finding
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`Delete finding ${finding.title}`}
+          onClick={() => onDelete(finding)}
         >
           <Trash2 className="h-4 w-4" />
         </Button>

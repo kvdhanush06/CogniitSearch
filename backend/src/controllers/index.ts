@@ -32,6 +32,10 @@ export {
   createProjectNote,
   updateProjectNote,
   deleteProjectNote,
+  listProjectFindings,
+  createProjectFinding,
+  updateProjectFinding,
+  deleteProjectFinding,
   generateProjectReport,
 } from './research-project.controller.js';
 export { reattachStream } from './reattach-stream.controller.js';
