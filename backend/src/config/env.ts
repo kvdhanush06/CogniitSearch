@@ -27,6 +27,9 @@ const envSchema = z.object({
   GROQ_TEMPERATURE: z.coerce.number().min(0).max(2).default(0.7),
   GROQ_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
   GROQ_FOLLOWUP_MODEL: z.string().min(1).default('llama-3.1-8b-instant'),
+  GROQ_REWRITE_MODEL: z.string().min(1).default('llama-3.1-8b-instant'),
+  GROQ_FALLBACK_MODEL: z.string().min(1).default('llama-3.1-8b-instant'),
+  GROQ_FALLBACK_ENABLED: z.string().default('true').transform((val: string) => val === 'true'),
 
   TINYFISH_API_KEY: z.string().min(1, { message: 'TINYFISH_API_KEY is required' }),
   TINYFISH_SEARCH_URL: z.string().url().default('https://api.tinyfish.io/v1/search'),

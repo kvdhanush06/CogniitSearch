@@ -1,6 +1,5 @@
 import { logger } from '../config/logger.js';
-import { groqChatClient } from '../integrations/groq/groq.chat.js';
-import { env } from '../config/env.js';
+import { modelRouter } from './model-router.js';
 
 const SYSTEM_PROMPT = `You generate ultra-short titles for chat conversations.
 
@@ -31,17 +30,16 @@ A: pgvector In Supabase`;
 export class TitleService {
   async generate(query: string): Promise<string> {
     const fallback = this.fallbackTitle(query);
-    const model = env.GROQ_FOLLOWUP_MODEL || 'llama-3.1-8b-instant';
     try {
-      const response = await groqChatClient.complete({
-        model,
+      const routed = await modelRouter.complete({
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
           { role: 'user', content: query },
         ],
         temperature: 0.3,
         maxTokens: 30,
-      });
+      }, 'fast');
+      const response = routed.response;
       const raw = (response.choices?.[0]?.message?.content ?? '').trim();
       // Strip surrounding quotes if the model added them anyway.
       const stripped = raw.replace(/^['"`]|['"`]$/g, '').trim();
