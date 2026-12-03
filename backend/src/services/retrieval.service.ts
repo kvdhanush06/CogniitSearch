@@ -24,7 +24,7 @@ type RobotsPolicy = { rules: RobotsRule[]; denyAll: boolean };
 const robotsCache = new Map<string, { expiresAt: number; result: Promise<RobotsPolicy> }>();
 const originNextRequestAt = new Map<string, number>();
 
-async function waitForOriginSlot(origin: string): Promise<void> {
+async function waitForOriginSlot(origin: string, signal?: AbortSignal): Promise<void> {
   const now = Date.now();
   const next = originNextRequestAt.get(origin) ?? now;
   originNextRequestAt.set(origin, Math.max(now, next) + MIN_ORIGIN_REQUEST_INTERVAL_MS);
@@ -33,7 +33,21 @@ async function waitForOriginSlot(origin: string): Promise<void> {
     if (!oldest) break;
     originNextRequestAt.delete(oldest);
   }
-  if (next > now) await new Promise((resolve) => setTimeout(resolve, next - now));
+  if (next > now) {
+    if (signal?.aborted)
+      throw signal.reason ?? new DOMException('Research cancelled', 'AbortError');
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      }, next - now);
+      const onAbort = () => {
+        clearTimeout(timer);
+        reject(signal?.reason ?? new DOMException('Research cancelled', 'AbortError'));
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
+  }
 }
 async function resolvePinnedAddress(hostname: string): Promise<{ address: string; family: 4 | 6 }> {
   const literalHost = hostname.replace(/^\[|\]$/g, '');
@@ -55,6 +69,7 @@ async function resolvePinnedAddress(hostname: string): Promise<{ address: string
 async function requestOneHop(
   url: URL,
   address: { address: string; family: 4 | 6 },
+  signal?: AbortSignal,
 ): Promise<{
   status: number;
   location?: string;
@@ -72,6 +87,7 @@ async function requestOneHop(
         family: address.family,
         port,
         method: 'GET',
+        signal,
         path: `${url.pathname}${url.search}`,
         headers: {
           Host: url.host,
@@ -186,12 +202,16 @@ function getRobotsPolicy(url: URL): Promise<RobotsPolicy> {
   return result;
 }
 
-async function fetchPublicPage(rawUrl: string): Promise<CrawledPage> {
+async function fetchPublicPage(rawUrl: string, signal?: AbortSignal): Promise<CrawledPage> {
   let current = new URL(rawUrl);
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
+    if (signal?.aborted)
+      throw signal.reason ?? new DOMException('Research cancelled', 'AbortError');
     if (!(await isSafeCrawlUrl(current.href)))
       throw new Error('Unsafe crawl URL or redirect target');
     const robots = await getRobotsPolicy(current);
+    if (signal?.aborted)
+      throw signal.reason ?? new DOMException('Research cancelled', 'AbortError');
     if (
       robots.denyAll ||
       !isAllowedByRobots(`${current.pathname}${current.search}`, robots.rules)
@@ -199,8 +219,8 @@ async function fetchPublicPage(rawUrl: string): Promise<CrawledPage> {
       throw new Error('Crawl disallowed by robots.txt policy');
     }
     const pinned = await resolvePinnedAddress(current.hostname);
-    await waitForOriginSlot(current.origin);
-    const response = await requestOneHop(current, pinned);
+    await waitForOriginSlot(current.origin, signal);
+    const response = await requestOneHop(current, pinned, signal);
 
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       if (!response.location || redirects === MAX_REDIRECTS)
@@ -265,6 +285,7 @@ export class RetrievalService {
   async crawlPages(
     rankedResults: RankedResult[],
     maxPages: number,
+    signal?: AbortSignal,
   ): Promise<Map<string, CrawledPage>> {
     const pages = new Map<string, CrawledPage>();
     const selected = rankedResults.slice(0, Math.max(0, maxPages));
@@ -273,14 +294,15 @@ export class RetrievalService {
     const workers = Array.from(
       { length: Math.min(CRAWL_CONCURRENCY, selected.length) },
       async () => {
-        while (nextIndex < selected.length) {
+        while (nextIndex < selected.length && !signal?.aborted) {
           const index = nextIndex++;
           const result = selected[index];
           if (!result) continue;
           try {
-            const page = await fetchPublicPage(result.url);
+            const page = await fetchPublicPage(result.url, signal);
             pages.set(result.url, page);
           } catch (error) {
+            if (signal?.aborted) return;
             logger.warn(
               { url: result.url, error: error instanceof Error ? error.message : String(error) },
               'Rejected or failed public page retrieval',

@@ -53,15 +53,21 @@ function createSearchAxiosInstance(): AxiosInstance {
   });
 }
 
-async function withRetry<T>(fn: () => Promise<T>, context: string): Promise<T> {
+async function withRetry<T>(
+  fn: () => Promise<T>,
+  context: string,
+  signal?: AbortSignal,
+): Promise<T> {
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
     try {
+      if (signal?.aborted) throw signal.reason;
       return await fn();
     } catch (error: unknown) {
       lastError = error;
 
+      if (signal?.aborted || axios.isCancel(error)) break;
       const isRetryable = isRetryableError(error);
       if (!isRetryable || attempt === MAX_RETRIES) {
         break;
@@ -154,7 +160,10 @@ export class TinyfishSearchClient {
     this.http = createSearchAxiosInstance();
   }
 
-  async search(params: TinyfishSearchParams): Promise<TinyfishSearchResponse> {
+  async search(
+    params: TinyfishSearchParams,
+    signal?: AbortSignal,
+  ): Promise<TinyfishSearchResponse> {
     const maxResults = params.maxResults ?? env.TINYFISH_MAX_RESULTS;
     const startedAt = Date.now();
 
@@ -170,8 +179,10 @@ export class TinyfishSearchClient {
         () =>
           this.http.get<RealTinyfishSearchResponse>('', {
             params: queryParams,
+            signal,
           }),
         `search query length=${params.query.length}`,
+        signal,
       );
 
       const adapted = adaptSearchResponse(response.data, startedAt);

@@ -34,6 +34,7 @@ export class QueryRewriteService {
   async rewrite(
     query: string,
     messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [],
+    signal?: AbortSignal,
   ): Promise<RewriteResult> {
     const fallback: RewriteResult = {
       rewritten: query,
@@ -68,6 +69,7 @@ export class QueryRewriteService {
           temperature: 0.2,
           maxTokens: 80,
           responseFormat: { type: 'json_object' },
+          signal,
         },
         'rewrite',
       );
@@ -87,6 +89,7 @@ export class QueryRewriteService {
       );
       return { rewritten, used: rewritten !== query, duration, model: routed.model };
     } catch (err) {
+      if (signal?.aborted) throw err;
       const duration = Date.now() - started;
       logger.warn(
         { err, duration, queryLength: query.length },

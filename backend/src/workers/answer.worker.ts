@@ -1,5 +1,6 @@
-import { Worker, type Job } from 'bullmq';
+import { UnrecoverableError, Worker, type Job } from 'bullmq';
 import { defaultWorkerOptions } from '../config/bullmq.js';
+import { redis } from '../config/redis.js';
 import { logger } from '../config/logger.js';
 import { Redis } from 'ioredis';
 import { env } from '../config/env.js';
@@ -10,6 +11,7 @@ import { buildAnswerMessages } from '../services/prompts/answer.prompt.js';
 import { modelRouter } from '../services/model-router.js';
 import type { AnswerJobData, AnswerJobResult } from '../jobs/index.js';
 import type { StreamChunk } from '../services/stream.types.js';
+import { createResearchCancellationMonitor } from '../services/research-cancellation.js';
 
 const STREAM_CHANNEL_PREFIX = 'cogniit:stream:';
 function streamChannel(jobId: string): string {
@@ -70,6 +72,7 @@ export class AnswerWorker {
           correlationId,
         } = job.data;
         const jobId = job.id ?? 'unknown';
+        const cancellation = createResearchCancellationMonitor(correlationId, redis);
 
         logger.info(
           { jobId, correlationId, queryLength: query.length, model, attempt: job.attemptsMade },
@@ -77,6 +80,7 @@ export class AnswerWorker {
         );
 
         try {
+          if (cancellation.signal.aborted) throw new UnrecoverableError('Research run cancelled');
           const promptMessages = buildAnswerMessages({
             query,
             context,
@@ -93,6 +97,7 @@ export class AnswerWorker {
               temperature: temperature ?? env.GROQ_TEMPERATURE,
               maxTokens: maxTokens ?? env.GROQ_MAX_TOKENS,
               stream: true as const,
+              signal: cancellation.signal,
             },
             'primary',
             model ?? env.GROQ_MODEL,
@@ -103,9 +108,11 @@ export class AnswerWorker {
               fullAnswer += delta;
             }
           }
+          if (cancellation.signal.aborted) throw new UnrecoverableError('Research run cancelled');
 
           const validatedAnswer = filterUnsupportedClaims(fullAnswer, context.sources);
           for (let offset = 0; offset < validatedAnswer.length; offset += 128) {
+            if (cancellation.signal.aborted) throw new UnrecoverableError('Research run cancelled');
             await emit(jobId, {
               type: 'content',
               content: validatedAnswer.slice(offset, offset + 128),
@@ -115,7 +122,13 @@ export class AnswerWorker {
           // Citations + follow-ups.
           const citations = citationService.extractCitations(validatedAnswer, context);
           const sources = citationService.buildSourceAttribution(context, citations);
-          const fu = await followUpsService.generate(query, validatedAnswer, context);
+          const fu = await followUpsService.generate(
+            query,
+            validatedAnswer,
+            context,
+            cancellation.signal,
+          );
+          if (cancellation.signal.aborted) throw new UnrecoverableError('Research run cancelled');
           if (fu.questions.length > 0) {
             await emit(jobId, { type: 'follow_ups', questions: fu.questions });
           }
@@ -155,10 +168,16 @@ export class AnswerWorker {
           );
           return result;
         } catch (err) {
+          if (cancellation.signal.aborted) {
+            logger.info({ jobId, correlationId }, 'Answer job stopped after run cancellation');
+            throw new UnrecoverableError('Research run cancelled');
+          }
           const message = err instanceof Error ? err.message : 'Answer job failed';
           logger.error({ jobId, err: message }, 'Answer job error');
           await emit(jobId, { type: 'error', error: message });
           throw err;
+        } finally {
+          cancellation.stop();
         }
       },
       {

@@ -14,8 +14,12 @@ export class GroqChatClient {
 
     try {
       const response = await withRetry(
-        () => groqHttpClient.post<GroqChatCompletionResponse>('/chat/completions', requestPayload),
+        () =>
+          groqHttpClient.post<GroqChatCompletionResponse>('/chat/completions', requestPayload, {
+            signal: params.signal,
+          }),
         `chat complete model="${params.model ?? env.GROQ_MODEL}"`,
+        params.signal,
       );
 
       logger.debug(
@@ -41,8 +45,10 @@ export class GroqChatClient {
         () =>
           groqHttpClient.post('/chat/completions', requestPayload, {
             responseType: 'stream',
+            signal: params.signal,
           }),
         `chat stream complete model="${params.model ?? env.GROQ_MODEL}"`,
+        params.signal,
       );
 
       const stream = response.data as Readable;
