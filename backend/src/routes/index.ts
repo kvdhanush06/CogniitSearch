@@ -59,6 +59,10 @@ import {
   addSourceCollectionItem,
   importProjectSourceToCollection,
   deleteSourceCollectionItem,
+  listQueryTemplates,
+  createQueryTemplate,
+  updateQueryTemplate,
+  deleteQueryTemplate,
 } from '../controllers/index.js';
 import {
   validateBody,
@@ -93,6 +97,10 @@ import {
   sourceCollectionItemParamsSchema,
   projectFileParamsSchema,
   projectFileAskSchema,
+  queryTemplateCreateSchema,
+  queryTemplateUpdateSchema,
+  queryTemplateIdParamsSchema,
+  queryTemplateListQuerySchema,
 } from '../controllers/validators/index.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
 import { rateLimit } from '../middleware/rateLimit.middleware.js';
@@ -249,6 +257,21 @@ router.delete(
   '/collections/:id/items/:itemId',
   validateParams(sourceCollectionItemParamsSchema),
   deleteSourceCollectionItem,
+);
+
+router.use('/query-templates', requireAuth, rateLimit);
+router.get('/query-templates', validateQuery(queryTemplateListQuerySchema), listQueryTemplates);
+router.post('/query-templates', validateBody(queryTemplateCreateSchema), createQueryTemplate);
+router.patch(
+  '/query-templates/:id',
+  validateParams(queryTemplateIdParamsSchema),
+  validateBody(queryTemplateUpdateSchema),
+  updateQueryTemplate,
+);
+router.delete(
+  '/query-templates/:id',
+  validateParams(queryTemplateIdParamsSchema),
+  deleteQueryTemplate,
 );
 
 router.post('/search', rateLimit, validateBody(searchRequestSchema), search);

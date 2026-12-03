@@ -45,3 +45,5 @@ export type {
   SourceCollectionScope,
   SourceCollectionSourceType,
 } from './source-collection.repository.js';
+export { QueryTemplateRepository, queryTemplateRepository } from './query-template.repository.js';
+export type { QueryTemplate, QueryTemplateUpdate } from './query-template.repository.js';

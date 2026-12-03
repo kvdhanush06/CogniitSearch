@@ -6,6 +6,7 @@ import {
   ConversationDetailPage,
   ProjectsPage,
   CollectionsPage,
+  QueryTemplatesPage,
 } from '@/pages';
 import { ProtectedRoute } from './ProtectedRoute';
 
@@ -39,6 +40,14 @@ export const routes: RouteObject[] = [
     element: (
       <ProtectedRoute>
         <CollectionsPage />
+      </ProtectedRoute>
+    ),
+  },
+  {
+    path: '/templates',
+    element: (
+      <ProtectedRoute>
+        <QueryTemplatesPage />
       </ProtectedRoute>
     ),
   },

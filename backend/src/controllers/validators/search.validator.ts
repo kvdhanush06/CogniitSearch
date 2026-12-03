@@ -39,10 +39,22 @@ const searchOptionsShape = {
   enableRanking: z.boolean().optional(),
 };
 
+const hasValidDateRange = (value: { dateFrom?: string; dateTo?: string }): boolean =>
+  !value.dateFrom || !value.dateTo || value.dateFrom <= value.dateTo;
+const dateRangeError = {
+  message: 'dateFrom must be earlier than or equal to dateTo',
+  path: ['dateTo'],
+};
+
+export const searchOptionsSchema = strictObject(searchOptionsShape).refine(
+  hasValidDateRange,
+  dateRangeError,
+);
+
 export const searchRequestSchema = strictObject({
   query: z.string().trim().min(1, 'Query is required').max(500, 'Query too long'),
   ...searchOptionsShape,
-});
+}).refine(hasValidDateRange, dateRangeError);
 
 export type SearchRequest = z.infer<typeof searchRequestSchema>;
 
@@ -60,7 +72,7 @@ export const chatRequestSchema = strictObject({
   maxTokens: z.number().int().min(100).max(8192).optional(),
   stream: z.boolean().optional(),
   messages: z.array(chatMessageSchema).max(24).optional(),
-});
+}).refine(hasValidDateRange, dateRangeError);
 
 export type ChatRequest = z.infer<typeof chatRequestSchema>;
 

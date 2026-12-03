@@ -5,6 +5,7 @@ import { useChat } from '@/hooks';
 import { useChatStore, useUIStore } from '@/store';
 import type { SourceAttribution, ConversationMessage, SearchMode, SearchOptions } from '@/api';
 import { researchProjectApi } from '@/api';
+import { readTemplateLaunchOptions } from '@/lib/query-template-navigation';
 import {
   ChatInput,
   ChatMessage,
@@ -56,6 +57,7 @@ export function ChatPage({
   );
   const [searchParams, setSearchParams] = useSearchParams();
   const initialQuery = searchParams.get('q') ?? '';
+  const initialLaunchOptions = readTemplateLaunchOptions(searchParams);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   // Guard against React StrictMode double-invoking the auto-submit effect.
   const autoSubmittedQueryRef = useRef<string | null>(null);
@@ -64,20 +66,10 @@ export function ChatPage({
   // The current session being shown. Starts null; populated by
   // auto-submit / first send / reattach.
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [searchMode, setSearchMode] = useState<SearchMode>('quick');
-  const [searchFilters, setSearchFilters] = useState<
-    Pick<
-      SearchOptions,
-      | 'dateFrom'
-      | 'dateTo'
-      | 'domain'
-      | 'sourceType'
-      | 'contentType'
-      | 'language'
-      | 'region'
-      | 'freshness'
-    >
-  >({});
+  const [searchMode, setSearchMode] = useState<SearchMode>(initialLaunchOptions.mode);
+  const [searchFilters, setSearchFilters] = useState<Omit<SearchOptions, 'mode'>>(
+    initialLaunchOptions.options,
+  );
   // Track the conversation id from the URL so the page can reattach
   // to a live or completed stream when the user reloads.
   const conversationIdFromUrl = params.id ?? initialConversationId ?? null;
@@ -145,6 +137,22 @@ export function ChatPage({
     autoSubmittedQueryRef.current = initialQuery;
     const next = new URLSearchParams(searchParams);
     next.delete('q');
+    for (const key of [
+      'mode',
+      'maxResults',
+      'dateFrom',
+      'dateTo',
+      'domain',
+      'sourceType',
+      'language',
+      'contentType',
+      'country',
+      'region',
+      'freshness',
+      'enableCrawl',
+      'enableRanking',
+    ])
+      next.delete(key);
     setSearchParams(next, { replace: true });
     void handleSend(initialQuery).catch((error: unknown) => {
       console.error('Failed to start the requested chat:', error);
