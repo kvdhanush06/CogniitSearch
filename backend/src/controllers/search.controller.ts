@@ -42,7 +42,7 @@ export async function search(req: Request, res: Response): Promise<void> {
       region,
       freshness,
     };
-    const result = await searchService.executePipeline(query, userId, config, mode);
+    const result = await searchService.executePlannedPipeline(query, userId, config, mode);
 
     res.status(StatusCodes.OK).json({
       success: true,

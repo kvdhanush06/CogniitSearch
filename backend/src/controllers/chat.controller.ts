@@ -57,7 +57,12 @@ export async function chat(req: Request, res: Response): Promise<void> {
     }
 
     if (stream === false) {
-      const searchResult = await searchService.executePipeline(query, userId, searchConfig, mode);
+      const searchResult = await searchService.executePlannedPipeline(
+        query,
+        userId,
+        searchConfig,
+        mode,
+      );
       const answer = await answerService.generateAnswer(
         query,
         searchResult.context,
@@ -303,7 +308,7 @@ async function runSyncPipeline(opts: {
 
   try {
     write({ type: 'progress', stage: 'search', message: 'Searching the web…', ratio: 0 });
-    const pipeline = await searchService.executePipeline(query, userId, searchConfig, mode);
+    const pipeline = await searchService.executePlannedPipeline(query, userId, searchConfig, mode);
     write({
       type: 'progress',
       stage: 'rank',
