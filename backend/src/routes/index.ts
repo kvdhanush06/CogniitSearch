@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   search,
+  getSearchFilterResponse,
   chat,
   health,
   startGoogleSignIn,
@@ -170,14 +171,7 @@ router.delete(
 router.post('/search', rateLimit, validateBody(searchRequestSchema), search);
 
 router.get('/search/filters', rateLimit, (_req, res) => {
-  res.json({
-    filters: {
-      modes: ['quick', 'deep', 'technical', 'academic', 'news', 'developer'],
-      sourceTypes: ['paper', 'news', 'docs', 'web'],
-      contentTypes: ['web', 'pdf'],
-      freshness: ['day', 'week', 'month', 'none'],
-    },
-  });
+  res.json(getSearchFilterResponse());
 });
 router.post('/chat', rateLimit, validateBody(chatRequestSchema), chat);
 
