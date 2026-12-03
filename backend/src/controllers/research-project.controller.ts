@@ -81,16 +81,86 @@ export async function getResearchProject(req: Request, res: Response): Promise<v
     const project = await ownedProject(req, res);
     if (!project) return;
     const userId = req.user!.id;
-    const [conversations, sources, notes, reports] = await Promise.all([
+    const [conversations, sources, notes, findings, reports] = await Promise.all([
       projects.listConversations(userId, project.id),
       projects.listSources(userId, project.id),
       projects.listNotes(userId, project.id),
+      projects.listFindings(userId, project.id),
       projects.listReports(userId, project.id),
     ]);
-    res.json({ success: true, data: { project, conversations, sources, notes, reports } });
+    res.json({
+      success: true,
+      data: { project, conversations, sources, notes, findings, reports },
+    });
   } catch (error) {
     logger.error({ err: error }, 'getResearchProject failed');
     fail(res, 'Failed to load research project');
+  }
+}
+
+export async function listProjectFindings(req: Request, res: Response): Promise<void> {
+  try {
+    const project = await ownedProject(req, res);
+    if (!project) return;
+    const findings = await projects.listFindings(req.user!.id, project.id);
+    res.json({ success: true, data: { findings } });
+  } catch (error) {
+    logger.error({ err: error }, 'listProjectFindings failed');
+    fail(res, 'Could not load project findings');
+  }
+}
+
+export async function createProjectFinding(req: Request, res: Response): Promise<void> {
+  try {
+    const project = await ownedProject(req, res);
+    if (!project) return;
+    const finding = await projects.createFinding(req.user!.id, project.id, req.body);
+    if (!finding) {
+      return fail(
+        res,
+        'One or more linked sources are not saved in this project',
+        StatusCodes.UNPROCESSABLE_ENTITY,
+      );
+    }
+    res.status(StatusCodes.CREATED).json({ success: true, data: { finding } });
+  } catch (error) {
+    logger.error({ err: error }, 'createProjectFinding failed');
+    fail(res, 'Could not create project finding');
+  }
+}
+
+export async function updateProjectFinding(req: Request, res: Response): Promise<void> {
+  try {
+    const project = await ownedProject(req, res);
+    if (!project) return;
+    const finding = await projects.updateFinding(
+      req.user!.id,
+      project.id,
+      req.params.findingId as string,
+      req.body,
+    );
+    if (!finding) return fail(res, 'Project finding not found', StatusCodes.NOT_FOUND);
+    res.json({ success: true, data: { finding } });
+  } catch (error) {
+    logger.error({ err: error }, 'updateProjectFinding failed');
+    fail(res, 'Could not update project finding');
+  }
+}
+
+export async function deleteProjectFinding(req: Request, res: Response): Promise<void> {
+  try {
+    const project = await ownedProject(req, res);
+    if (!project) return;
+    const deleted = await projects.deleteFinding(
+      req.user!.id,
+      project.id,
+      req.params.findingId as string,
+    );
+    if (!deleted) return fail(res, 'Project finding not found', StatusCodes.NOT_FOUND);
+    res.status(StatusCodes.NO_CONTENT).end();
+  } catch (error) {
+    logger.error({ err: error }, 'deleteProjectFinding failed');
+    fail(res, 'Could not delete project finding');
   }
 }
 

@@ -39,6 +39,10 @@ import {
   createProjectNote,
   updateProjectNote,
   deleteProjectNote,
+  listProjectFindings,
+  createProjectFinding,
+  updateProjectFinding,
+  deleteProjectFinding,
   generateProjectReport,
 } from '../controllers/index.js';
 import {
@@ -60,6 +64,9 @@ import {
   projectUpdateSchema,
   projectSearchSchema,
   projectNoteCreateSchema,
+  projectFindingCreateSchema,
+  projectFindingUpdateSchema,
+  projectFindingParamsSchema,
   projectSourceCreateSchema,
   projectConversationCreateSchema,
   projectReportCreateSchema,
@@ -123,6 +130,24 @@ router.post(
   validateParams(projectParamsSchema),
   validateBody(projectNoteCreateSchema),
   createProjectNote,
+);
+router.get('/projects/:id/findings', validateParams(projectParamsSchema), listProjectFindings);
+router.post(
+  '/projects/:id/findings',
+  validateParams(projectParamsSchema),
+  validateBody(projectFindingCreateSchema),
+  createProjectFinding,
+);
+router.patch(
+  '/projects/:id/findings/:findingId',
+  validateParams(projectFindingParamsSchema),
+  validateBody(projectFindingUpdateSchema),
+  updateProjectFinding,
+);
+router.delete(
+  '/projects/:id/findings/:findingId',
+  validateParams(projectFindingParamsSchema),
+  deleteProjectFinding,
 );
 router.post(
   '/projects/:id/reports/generate',

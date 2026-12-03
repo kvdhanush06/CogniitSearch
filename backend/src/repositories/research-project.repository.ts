@@ -10,7 +10,111 @@ export interface ResearchProject {
   updated_at: string;
 }
 
+export interface ResearchProjectFinding {
+  id: string;
+  project_id: string;
+  user_id: string;
+  title: string;
+  content: string;
+  status: 'draft' | 'supported' | 'needs_review';
+  created_at: string;
+  updated_at: string;
+  research_project_finding_sources: Array<{
+    source_id: string;
+    evidence_excerpt: string | null;
+    research_project_sources: {
+      id: string;
+      title: string;
+      url: string;
+      canonical_url: string | null;
+    };
+  }>;
+}
+
 export class ResearchProjectRepository {
+  async listFindings(userId: string, projectId: string): Promise<ResearchProjectFinding[]> {
+    const { data, error } = await supabaseAdmin
+      .from('research_project_findings')
+      .select(
+        '*, research_project_finding_sources(source_id, evidence_excerpt, research_project_sources(id, title, url, canonical_url))',
+      )
+      .eq('user_id', userId)
+      .eq('project_id', projectId)
+      .order('updated_at', { ascending: false });
+    if (error) throw new Error(`ResearchProjectRepository.listFindings failed: ${error.message}`);
+    return (data as ResearchProjectFinding[]) ?? [];
+  }
+
+  async createFinding(
+    userId: string,
+    projectId: string,
+    input: {
+      title: string;
+      content: string;
+      status: ResearchProjectFinding['status'];
+      sources: Array<{ sourceId: string; evidenceExcerpt?: string }>;
+    },
+  ): Promise<ResearchProjectFinding | null> {
+    const { data: id, error } = await supabaseAdmin.rpc('save_research_project_finding', {
+      p_user_id: userId,
+      p_project_id: projectId,
+      p_title: input.title,
+      p_content: input.content,
+      p_status: input.status,
+      p_sources: input.sources.map((source) => ({
+        source_id: source.sourceId,
+        evidence_excerpt: source.evidenceExcerpt ?? null,
+      })),
+    });
+    if (error) throw new Error(`ResearchProjectRepository.createFinding failed: ${error.message}`);
+    if (typeof id !== 'string') return null;
+    const { data, error: findingError } = await supabaseAdmin
+      .from('research_project_findings')
+      .select(
+        '*, research_project_finding_sources(source_id, evidence_excerpt, research_project_sources(id, title, url, canonical_url))',
+      )
+      .eq('id', id)
+      .eq('user_id', userId)
+      .eq('project_id', projectId)
+      .single();
+    if (findingError)
+      throw new Error(
+        `ResearchProjectRepository.createFinding readback failed: ${findingError.message}`,
+      );
+    return data as ResearchProjectFinding;
+  }
+
+  async updateFinding(
+    userId: string,
+    projectId: string,
+    findingId: string,
+    input: Partial<Pick<ResearchProjectFinding, 'title' | 'content' | 'status'>>,
+  ): Promise<ResearchProjectFinding | null> {
+    const { data, error } = await supabaseAdmin
+      .from('research_project_findings')
+      .update(input)
+      .eq('id', findingId)
+      .eq('project_id', projectId)
+      .eq('user_id', userId)
+      .select(
+        '*, research_project_finding_sources(source_id, evidence_excerpt, research_project_sources(id, title, url, canonical_url))',
+      )
+      .maybeSingle();
+    if (error) throw new Error(`ResearchProjectRepository.updateFinding failed: ${error.message}`);
+    return data as ResearchProjectFinding | null;
+  }
+
+  async deleteFinding(userId: string, projectId: string, findingId: string): Promise<boolean> {
+    const { error, count } = await supabaseAdmin
+      .from('research_project_findings')
+      .delete({ count: 'exact' })
+      .eq('id', findingId)
+      .eq('project_id', projectId)
+      .eq('user_id', userId);
+    if (error) throw new Error(`ResearchProjectRepository.deleteFinding failed: ${error.message}`);
+    return (count ?? 0) > 0;
+  }
+
   async list(userId: string, includeArchived = false): Promise<ResearchProject[]> {
     let query = supabaseAdmin.from('research_projects').select('*').eq('user_id', userId);
     if (!includeArchived) query = query.eq('archived', false);
