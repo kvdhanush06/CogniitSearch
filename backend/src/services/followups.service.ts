@@ -44,7 +44,12 @@ Return 3 follow-up questions as JSON.`;
  * — the user should never see a hard failure for follow-ups.
  */
 export class FollowUpsService {
-  async generate(query: string, answer: string, _context: BuiltContext): Promise<FollowUpsResult> {
+  async generate(
+    query: string,
+    answer: string,
+    _context: BuiltContext,
+    signal?: AbortSignal,
+  ): Promise<FollowUpsResult> {
     const start = Date.now();
     let model = 'fast';
     try {
@@ -58,6 +63,7 @@ export class FollowUpsService {
           maxTokens: 200,
           // OpenAI-compatible JSON mode.
           responseFormat: { type: 'json_object' },
+          signal,
         },
         'fast',
       );
@@ -76,6 +82,7 @@ export class FollowUpsService {
       }
       return { questions: parsed.questions, duration: Date.now() - start, model };
     } catch (err) {
+      if (signal?.aborted) throw err;
       logger.warn({ err, model }, 'Follow-up generation failed; returning empty list');
       return { questions: [], duration: Date.now() - start, model };
     }

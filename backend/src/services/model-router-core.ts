@@ -18,6 +18,11 @@ export interface RoutedResult<Output> {
 
 function retryable(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
+  if (
+    ('name' in error && (error.name === 'AbortError' || error.name === 'CanceledError')) ||
+    ('code' in error && error.code === 'ERR_CANCELED')
+  )
+    return false;
   const status = 'status' in error ? Number(error.status) : NaN;
   return status === 0 || status === 408 || status === 425 || status === 429 || status >= 500;
 }

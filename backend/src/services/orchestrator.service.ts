@@ -11,6 +11,7 @@ import type { SearchJobResult, CrawlJobResult } from '../jobs/index.js';
 import type { BuiltContext, SearchMode, SearchPipelineConfig } from './search.types.js';
 import { sourceCategory } from './search-filtering.js';
 import { isRemovableQueuedJobState } from './queue-cancellation.js';
+import { markResearchCancelled } from './research-cancellation.js';
 import type { RankedResult, CrawledPage } from './search.types.js';
 
 const STAGE_LABELS: Record<PipelineStage, string> = {
@@ -51,6 +52,8 @@ const MAX_SOURCE_CHARS = 3000;
  */
 export class Orchestrator {
   private cancelled = false;
+  private activeCorrelationId: string | null = null;
+  private cancellationWrite: Promise<void> | null = null;
   // Fresh subscriber per stage — ioredis won't let one connection toggle
   // between subscribe and regular commands cleanly mid-flight.
   private progressSubs: RedisProgressSubscriber[] = [];
@@ -79,6 +82,14 @@ export class Orchestrator {
   /** Signal the orchestrator to stop after the current await returns. */
   cancel(): void {
     this.cancelled = true;
+    if (this.activeCorrelationId) {
+      const correlationId = this.activeCorrelationId;
+      this.cancellationWrite = markResearchCancelled(this.jobClient, correlationId).catch(
+        (error: unknown) => {
+          logger.warn({ error, correlationId }, 'Could not publish run cancellation');
+        },
+      );
+    }
   }
 
   /** Run the full chain. Resolves when the answer is `done` or an error fires. */
@@ -98,6 +109,7 @@ export class Orchestrator {
     messages?: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
   }): Promise<OrchestratorResult> {
     const correlationId = `corr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    this.activeCorrelationId = correlationId;
     const startedAt = Date.now();
     logger.info({ correlationId, queryLength: opts.query.length }, 'Orchestrator.run START');
 
@@ -335,6 +347,7 @@ export class Orchestrator {
       return { ok: false, error: message, durationMs: Date.now() - startedAt };
     } finally {
       await this.cleanup();
+      this.activeCorrelationId = null;
     }
   }
 
@@ -516,6 +529,7 @@ export class Orchestrator {
       }
       this.streamSub = null;
     }
+    if (this.cancellationWrite) await this.cancellationWrite;
     try {
       await this.jobClient.quit();
     } catch {

@@ -1,8 +1,10 @@
-import { Worker, type Job } from 'bullmq';
+import { UnrecoverableError, Worker, type Job } from 'bullmq';
 import { defaultWorkerOptions } from '../config/bullmq.js';
+import { redis } from '../config/redis.js';
 import { logger } from '../config/logger.js';
 import { retrievalService } from '../services/retrieval.service.js';
 import type { CrawlJobData, CrawlJobResult } from '../jobs/index.js';
+import { createResearchCancellationMonitor } from '../services/research-cancellation.js';
 
 /**
  * Crawl worker. Fetches the top-N ranked URLs in parallel. The per-URL
@@ -18,49 +20,64 @@ export class CrawlWorker {
       async (job: Job<CrawlJobData, CrawlJobResult>) => {
         const { urls, correlationId } = job.data;
         const jobId = job.id ?? 'unknown';
+        const cancellation = createResearchCancellationMonitor(correlationId, redis);
 
         logger.info(
           { jobId, correlationId, urlCount: urls.length, attempt: job.attemptsMade },
           'Crawl job started',
         );
 
-        const rankedLike = urls.map((url) => ({
-          url,
-          title: '',
-          snippet: '',
-          domain: '',
-          searchScore: 0,
-          relevanceScore: 0,
-          qualityScore: 0,
-          freshnessScore: 0,
-          finalScore: 0,
-          hasContent: false,
-        }));
-
-        const pages = await retrievalService.crawlPages(rankedLike, urls.length);
-
-        const result: CrawlJobResult = {
-          pages: Array.from(pages.entries()).map(([url, page]) => ({
+        try {
+          const rankedLike = urls.map((url) => ({
             url,
-            title: page.title,
-            content: page.markdown || page.content,
-            metadata: {
-              description: page.metadata.description,
-              author: page.metadata.author,
-              publishedDate: page.metadata.publishedDate,
-              siteName: page.metadata.siteName,
-              ogImage: page.metadata.ogImage,
-              wordCount: page.metadata.wordCount,
-            },
-          })),
-          totalPages: pages.size,
-          correlationId,
-        };
-        logger.info(
-          { jobId, correlationId, pages: result.totalPages, of: urls.length },
-          'Crawl job completed',
-        );
-        return result;
+            title: '',
+            snippet: '',
+            domain: '',
+            searchScore: 0,
+            relevanceScore: 0,
+            qualityScore: 0,
+            freshnessScore: 0,
+            finalScore: 0,
+            hasContent: false,
+          }));
+
+          const pages = await retrievalService.crawlPages(
+            rankedLike,
+            urls.length,
+            cancellation.signal,
+          );
+          if (cancellation.signal.aborted) throw new UnrecoverableError('Research run cancelled');
+
+          const result: CrawlJobResult = {
+            pages: Array.from(pages.entries()).map(([url, page]) => ({
+              url,
+              title: page.title,
+              content: page.markdown || page.content,
+              metadata: {
+                description: page.metadata.description,
+                author: page.metadata.author,
+                publishedDate: page.metadata.publishedDate,
+                siteName: page.metadata.siteName,
+                ogImage: page.metadata.ogImage,
+                wordCount: page.metadata.wordCount,
+              },
+            })),
+            totalPages: pages.size,
+            correlationId,
+          };
+          logger.info(
+            { jobId, correlationId, pages: result.totalPages, of: urls.length },
+            'Crawl job completed',
+          );
+          return result;
+        } catch (error) {
+          if (cancellation.signal.aborted) {
+            throw new UnrecoverableError('Research run cancelled');
+          }
+          throw error;
+        } finally {
+          cancellation.stop();
+        }
       },
       {
         ...defaultWorkerOptions,

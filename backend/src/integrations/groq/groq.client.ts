@@ -36,27 +36,44 @@ function createGroqAxiosInstance(): AxiosInstance {
 
 function isRetryableError(error: unknown): boolean {
   if (!axios.isAxiosError(error)) return false;
+  if (axios.isCancel(error) || error.code === 'ERR_CANCELED') return false;
   const status = error.response?.status;
   if (!status) return true; // network errors are retryable
   if (NON_RETRYABLE_STATUS_CODES.has(status)) return false;
   return RETRYABLE_STATUS_CODES.has(status);
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(signal.reason);
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
-export async function withRetry<T>(fn: () => Promise<T>, context: string): Promise<T> {
+export async function withRetry<T>(
+  fn: () => Promise<T>,
+  context: string,
+  signal?: AbortSignal,
+): Promise<T> {
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
     try {
+      if (signal?.aborted) throw signal.reason;
       return await fn();
     } catch (error: unknown) {
       lastError = error;
 
       const retryable = isRetryableError(error);
-      if (!retryable || attempt === MAX_RETRIES) {
+      if (signal?.aborted || !retryable || attempt === MAX_RETRIES) {
         break;
       }
 
@@ -65,7 +82,7 @@ export async function withRetry<T>(fn: () => Promise<T>, context: string): Promi
         { attempt, maxRetries: MAX_RETRIES, delay, context },
         `Groq API request failed, retrying...`,
       );
-      await sleep(delay);
+      await sleep(delay, signal);
     }
   }
 

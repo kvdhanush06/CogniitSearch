@@ -12,6 +12,7 @@ export interface GroqMessage {
 
 // Request params for chat completion
 export interface GroqChatCompletionParams {
+  signal?: AbortSignal;
   messages: GroqMessage[];
   model?: string;
   temperature?: number;

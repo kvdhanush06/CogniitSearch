@@ -32,6 +32,10 @@ export interface SearchPipelineResult {
   };
 }
 
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw signal.reason ?? new DOMException('Research cancelled', 'AbortError');
+}
+
 export class SearchService {
   /** Run bounded query branches concurrently, then merge evidence without allowing one branch to dominate. */
   async executePlannedPipeline(
@@ -40,7 +44,9 @@ export class SearchService {
     config: Partial<SearchPipelineConfig> = {},
     mode?: SearchMode,
     planningQuery = query,
+    signal?: AbortSignal,
   ): Promise<SearchPipelineResult> {
+    throwIfAborted(signal);
     const startedAt = Date.now();
     const plan = planResearchQueries(planningQuery, query);
     logger.info(
@@ -48,7 +54,9 @@ export class SearchService {
       'Research query plan created',
     );
     const branches = await Promise.allSettled(
-      plan.queries.map((plannedQuery) => this.executePipeline(plannedQuery, userId, config, mode)),
+      plan.queries.map((plannedQuery) =>
+        this.executePipeline(plannedQuery, userId, config, mode, signal),
+      ),
     );
     const successful = branches.flatMap((branch) =>
       branch.status === 'fulfilled' ? [branch.value] : [],
@@ -110,7 +118,9 @@ export class SearchService {
     _userId: string,
     config: Partial<SearchPipelineConfig> = {},
     mode?: SearchMode,
+    signal?: AbortSignal,
   ): Promise<SearchPipelineResult> {
+    throwIfAborted(signal);
     const totalStartTime = Date.now();
     const modePreset = mode ? (MODE_PRESETS[mode] ?? {}) : {};
     const pipelineConfig = { ...DEFAULT_PIPELINE_CONFIG, ...modePreset, ...config };
@@ -127,7 +137,9 @@ export class SearchService {
     const { searchResults, duration: searchDuration } = await this.executeSearch(
       query,
       pipelineConfig,
+      signal,
     );
+    throwIfAborted(signal);
 
     const uniqueSearchResults = deduplicateSearchResults(searchResults);
     logger.debug(
@@ -152,7 +164,8 @@ export class SearchService {
     let crawlDuration = 0;
 
     if (pipelineConfig.enableCrawl && rankedResults.length > 0) {
-      const crawlResult = await this.executeCrawl(rankedResults, pipelineConfig);
+      const crawlResult = await this.executeCrawl(rankedResults, pipelineConfig, signal);
+      throwIfAborted(signal);
       crawledPages = crawlResult.crawledPages;
       crawlDuration = crawlResult.duration;
 
@@ -211,6 +224,7 @@ export class SearchService {
   private async executeSearch(
     query: string,
     config: SearchPipelineConfig,
+    signal?: AbortSignal,
   ): Promise<{ searchResults: Array<any>; duration: number; fromCache: boolean }> {
     const startTime = Date.now();
     const providerQuery = config.domain ? `${query} site:${config.domain}` : query;
@@ -234,7 +248,7 @@ export class SearchService {
           language: config.language,
           region: config.region ?? config.country,
         };
-        return tinyfishSearchClient.search(params);
+        return tinyfishSearchClient.search(params, signal);
       });
 
       const duration = Date.now() - startTime;
@@ -324,6 +338,7 @@ export class SearchService {
   private async executeCrawl(
     rankedResults: RankedResult[],
     config: SearchPipelineConfig,
+    signal?: AbortSignal,
   ): Promise<{
     crawledPages: Map<string, CrawledPage>;
     crawlResponses: Map<string, any>;
@@ -332,7 +347,11 @@ export class SearchService {
     const startTime = Date.now();
 
     // Crawl pages
-    const crawledPages = await retrievalService.crawlPages(rankedResults, config.maxCrawlPages);
+    const crawledPages = await retrievalService.crawlPages(
+      rankedResults,
+      config.maxCrawlPages,
+      signal,
+    );
 
     // Build crawl responses map for ranking enhancement
     const crawlResponses = new Map<string, any>();
