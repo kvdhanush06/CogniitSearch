@@ -326,28 +326,54 @@ export class FileAnalysisService {
     confidence: number;
   }> {
     const analysis = await this.analyzeFile(buffer, originalName, mimeType);
+    return this.answerFromSections(
+      [{ filename: analysis.document.filename, sections: analysis.document.sections }],
+      question,
+    );
+  }
+
+  answerFromSections(
+    documents: Array<{ filename: string; sections: ParsedSection[] }>,
+    question: string,
+  ): {
+    answer: string;
+    sources: Array<{ source: string; context: string; locator?: string }>;
+    confidence: number;
+  } {
     const questionTerms = [...new Set(question.toLowerCase().match(/[a-z0-9]+/g) ?? [])].filter(
       (term) => term.length > 2 && !QUERY_STOP_WORDS.has(term),
     );
-    const candidates = analysis.document.sections
-      .flatMap((section) => {
-        const sentence = section.text;
-        const lowerSentence = sentence.toLowerCase();
-        const matched = questionTerms.filter((term) => lowerSentence.includes(term));
-        if (matched.length === 0) return [];
-        return [{ section, score: matched.length / Math.max(1, questionTerms.length) }];
-      })
+    const candidates = documents
+      .flatMap((document) =>
+        document.sections.flatMap((section) => {
+          const lowerSentence = section.text.toLowerCase();
+          const matched = questionTerms.filter((term) => lowerSentence.includes(term));
+          if (matched.length === 0) return [];
+          const matchOffset = lowerSentence.indexOf(matched[0] ?? '');
+          const snippetStart = Math.max(0, matchOffset - 500);
+          const snippetEnd = Math.min(section.text.length, snippetStart + 1200);
+          const context = `${snippetStart > 0 ? '…' : ''}${section.text.slice(snippetStart, snippetEnd).trim()}${snippetEnd < section.text.length ? '…' : ''}`;
+          return [
+            {
+              section,
+              context,
+              source: document.filename,
+              score: matched.length / Math.max(1, questionTerms.length),
+            },
+          ];
+        }),
+      )
       .sort((a, b) => b.score - a.score)
       .slice(0, 3);
-    const sources = candidates.map(({ section }) => ({
-      source: analysis.document.filename,
-      context: section.text,
+    const sources = candidates.map(({ section, context, source }) => ({
+      source,
+      context,
       locator: section.locator,
     }));
     return {
       answer: sources.length
         ? sources.map((source) => source.context).join('\n\n')
-        : 'No directly matching evidence was found in this document.',
+        : 'No directly matching evidence was found in the selected files.',
       sources,
       confidence: sources.length ? Math.min(0.9, candidates[0]?.score ?? 0) : 0,
     };
@@ -356,7 +382,12 @@ export class FileAnalysisService {
 
 export type FileAnalysisServiceMethods = Pick<
   FileAnalysisService,
-  'validateFile' | 'parseDocument' | 'analyzeFile' | 'compareDocuments' | 'answerFromDocument'
+  | 'validateFile'
+  | 'parseDocument'
+  | 'analyzeFile'
+  | 'compareDocuments'
+  | 'answerFromDocument'
+  | 'answerFromSections'
 >;
 
 export const fileAnalysisService = new FileAnalysisService();

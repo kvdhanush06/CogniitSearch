@@ -23,6 +23,7 @@ export {
   errorResponseSchema,
   strictObject,
 } from './search.validator.js';
+export { projectFileParamsSchema, projectFileAskSchema } from './project-file.validator.js';
 export {
   sourceCollectionCreateSchema,
   sourceCollectionUpdateSchema,

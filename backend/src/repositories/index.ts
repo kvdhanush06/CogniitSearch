@@ -24,6 +24,15 @@ export {
 export type { ResearchProject } from './research-project.repository.js';
 
 export {
+  ResearchProjectFileRepository,
+  researchProjectFileRepository,
+} from './research-project-file.repository.js';
+export type {
+  ResearchProjectFile,
+  ResearchProjectFileSummary,
+} from './research-project-file.repository.js';
+
+export {
   SourceCollectionRepository,
   sourceCollectionRepository,
 } from './source-collection.repository.js';

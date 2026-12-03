@@ -27,6 +27,11 @@ import {
   getKeyPoints,
   compareDocuments,
   answerFromDocument,
+  listProjectFiles,
+  uploadProjectFile,
+  downloadProjectFile,
+  deleteProjectFile,
+  askProjectFiles,
   listResearchProjects,
   searchResearchProjects,
   createResearchProject,
@@ -86,6 +91,8 @@ import {
   sourceCollectionProjectSourceImportSchema,
   sourceCollectionParamsSchema,
   sourceCollectionItemParamsSchema,
+  projectFileParamsSchema,
+  projectFileAskSchema,
 } from '../controllers/validators/index.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
 import { rateLimit } from '../middleware/rateLimit.middleware.js';
@@ -115,6 +122,29 @@ router.patch(
   updateResearchProject,
 );
 router.delete('/projects/:id', validateParams(projectParamsSchema), deleteResearchProject);
+router.get('/projects/:id/files', validateParams(projectParamsSchema), listProjectFiles);
+router.post(
+  '/projects/:id/files/ask',
+  validateParams(projectParamsSchema),
+  validateBody(projectFileAskSchema),
+  askProjectFiles,
+);
+router.post(
+  '/projects/:id/files',
+  validateParams(projectParamsSchema),
+  uploadSingleDocument,
+  uploadProjectFile,
+);
+router.get(
+  '/projects/:id/files/:fileId/download',
+  validateParams(projectFileParamsSchema),
+  downloadProjectFile,
+);
+router.delete(
+  '/projects/:id/files/:fileId',
+  validateParams(projectFileParamsSchema),
+  deleteProjectFile,
+);
 router.post(
   '/projects/:id/conversations',
   validateParams(projectParamsSchema),

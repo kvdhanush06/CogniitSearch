@@ -8,6 +8,7 @@ import {
 import type { ResearchProject } from '../repositories/index.js';
 import { answerService } from '../services/answer.service.js';
 import type { BuiltContext } from '../services/search.types.js';
+import { researchProjectFileRepository as projectFiles } from '../repositories/research-project-file.repository.js';
 
 function fail(res: Response, message: string, status = StatusCodes.INTERNAL_SERVER_ERROR): void {
   res.status(status).json({ success: false, error: { message, code: 'RESEARCH_PROJECT_ERROR' } });
@@ -67,6 +68,9 @@ export async function updateResearchProject(req: Request, res: Response): Promis
 
 export async function deleteResearchProject(req: Request, res: Response): Promise<void> {
   try {
+    const project = await projects.get(req.user!.id, req.params.id as string);
+    if (!project) return fail(res, 'Research project not found', StatusCodes.NOT_FOUND);
+    await projectFiles.removeProjectObjects(req.user!.id, project.id);
     const deleted = await projects.delete(req.user!.id, req.params.id as string);
     if (!deleted) return fail(res, 'Research project not found', StatusCodes.NOT_FOUND);
     res.status(StatusCodes.NO_CONTENT).end();
@@ -81,16 +85,17 @@ export async function getResearchProject(req: Request, res: Response): Promise<v
     const project = await ownedProject(req, res);
     if (!project) return;
     const userId = req.user!.id;
-    const [conversations, sources, notes, findings, reports] = await Promise.all([
+    const [conversations, sources, notes, findings, reports, files] = await Promise.all([
       projects.listConversations(userId, project.id),
       projects.listSources(userId, project.id),
       projects.listNotes(userId, project.id),
       projects.listFindings(userId, project.id),
       projects.listReports(userId, project.id),
+      projectFiles.list(userId, project.id),
     ]);
     res.json({
       success: true,
-      data: { project, conversations, sources, notes, findings, reports },
+      data: { project, conversations, sources, notes, findings, reports, files },
     });
   } catch (error) {
     logger.error({ err: error }, 'getResearchProject failed');

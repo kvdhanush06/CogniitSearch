@@ -25,6 +25,8 @@ export type {
   ProjectSource,
   ProjectConversation,
   ProjectReport,
+  ProjectFile,
+  ProjectFileAnswer,
 } from './research-project.api.js';
 
 // Types
