@@ -260,7 +260,7 @@ async function runAsyncPipeline(opts: {
 
   let cancelled = false;
   res.on('close', () => {
-    if (!cancelled) {
+    if (!cancelled && !res.writableEnded) {
       cancelled = true;
       orchestrator.cancel();
       logger.info({ userId }, 'Client disconnected; cancelling orchestrator');

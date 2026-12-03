@@ -1,4 +1,5 @@
 import axios, { type AxiosInstance, type AxiosError } from 'axios';
+import { fetchStream } from './stream-request.js';
 
 // API Response envelope — every backend response uses this shape.
 export interface ApiResponse<T = unknown> {
@@ -140,13 +141,16 @@ export class ApiClient {
    * Streaming method (raw fetch; axios can't stream response bodies).
    * The session cookie is sent via `credentials: 'include'`.
    */
-  async *stream(url: string, data?: unknown): AsyncIterableIterator<string> {
-    const response = await fetch(`${this.client.defaults.baseURL}${url}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify(data),
-    });
+  async *stream(
+    url: string,
+    data?: unknown,
+    options: { signal?: AbortSignal } = {},
+  ): AsyncIterableIterator<string> {
+    const response = await fetchStream(
+      `${this.client.defaults.baseURL}${url}`,
+      data,
+      options.signal,
+    );
 
     if (!response.ok) {
       throw new Error(`Stream failed: ${response.statusText}`);

@@ -10,6 +10,7 @@ import type { PipelineStage, StreamChunk, StreamChunkProgress } from './stream.t
 import type { SearchJobResult, CrawlJobResult } from '../jobs/index.js';
 import type { BuiltContext, SearchMode, SearchPipelineConfig } from './search.types.js';
 import { sourceCategory } from './search-filtering.js';
+import { isRemovableQueuedJobState } from './queue-cancellation.js';
 import type { RankedResult, CrawledPage } from './search.types.js';
 
 const STAGE_LABELS: Record<PipelineStage, string> = {
@@ -443,6 +444,19 @@ export class Orchestrator {
         const cancelTimer = setInterval(() => {
           if (this.cancelled) {
             clearInterval(cancelTimer);
+            // A job that has not started can be safely removed. Active
+            // workers may finish their current provider/crawl call, then
+            // this orchestrator stops before scheduling the next stage.
+            void queue
+              .getJob(jobId)
+              .then(async (job) => {
+                if (!job) return;
+                const state = await job.getState();
+                if (isRemovableQueuedJobState(state)) await job.remove();
+              })
+              .catch((error: unknown) => {
+                logger.debug({ queueName, jobId, error }, 'Could not remove cancelled queued job');
+              });
             finishIf(null);
           }
         }, 250);

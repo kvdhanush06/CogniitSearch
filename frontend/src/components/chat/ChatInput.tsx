@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 
 interface ChatInputProps {
   onSend: (message: string) => void | Promise<void>;
+  onCancel?: () => void;
   mode?: SearchMode;
   onModeChange?: (mode: SearchMode) => void;
   filters?: Pick<
@@ -31,6 +32,7 @@ interface ChatInputProps {
 
 export function ChatInput({
   onSend,
+  onCancel,
   mode = 'quick',
   onModeChange,
   filters = {},
@@ -253,6 +255,11 @@ export function ChatInput({
             'Send'
           )}
         </Button>
+        {disabled && onCancel && (
+          <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+            Cancel research
+          </Button>
+        )}
       </div>
       <p className="mt-2 text-center text-xs text-muted-foreground">
         Enter to send · Shift+Enter for a new line · / or Ctrl/Cmd+K to focus · Esc to clear
