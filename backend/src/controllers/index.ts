@@ -65,3 +65,9 @@ export {
   deleteProjectFile,
   askProjectFiles,
 } from './project-file.controller.js';
+export {
+  listQueryTemplates,
+  createQueryTemplate,
+  updateQueryTemplate,
+  deleteQueryTemplate,
+} from './query-template.controller.js';

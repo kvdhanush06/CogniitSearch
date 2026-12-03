@@ -9,6 +9,12 @@ export { conversationApi, ConversationApiService } from './conversation.api.js';
 export { conversationsApi, ConversationListService } from './conversations.api.js';
 export { researchProjectApi, ResearchProjectApi } from './research-project.api.js';
 export { sourceCollectionApi, SourceCollectionApi } from './source-collection.api.js';
+export { queryTemplateApi, QueryTemplateApi } from './query-template.api.js';
+export type {
+  QueryTemplate,
+  QueryTemplateInput,
+  QueryTemplateUpdate,
+} from './query-template.api.js';
 export type {
   SourceCollection,
   SourceCollectionItem,

@@ -103,6 +103,14 @@ export function Header() {
             </Button>
           )}
 
+          {user && !onChatRoute && (
+            <Button asChild variant="ghost" size="sm" className="gap-1.5">
+              <Link to="/templates" aria-label="Open saved query templates">
+                <span className="hidden sm:inline">Templates</span>
+              </Link>
+            </Button>
+          )}
+
           {user ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Archive,
   BookOpen,
@@ -456,6 +456,11 @@ export function ProjectsPage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
+                  <Button asChild size="sm" variant="outline">
+                    <Link to={`/templates?projectId=${encodeURIComponent(detail.project.id)}`}>
+                      Saved query templates
+                    </Link>
+                  </Button>
                   <form onSubmit={startProjectQuestion} className="space-y-2 border-b pb-3">
                     <label htmlFor="project-question" className="text-sm font-medium">
                       Ask a question in this project

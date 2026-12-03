@@ -22,7 +22,14 @@ export {
   projectReportCreateSchema,
   errorResponseSchema,
   strictObject,
+  searchOptionsSchema,
 } from './search.validator.js';
+export {
+  queryTemplateCreateSchema,
+  queryTemplateUpdateSchema,
+  queryTemplateIdParamsSchema,
+  queryTemplateListQuerySchema,
+} from './query-template.validator.js';
 export { projectFileParamsSchema, projectFileAskSchema } from './project-file.validator.js';
 export {
   sourceCollectionCreateSchema,
@@ -39,5 +46,9 @@ export type {
   ReattachStreamParams,
   PaginationQuery,
 } from './search.validator.js';
+export type {
+  QueryTemplateCreateInput,
+  QueryTemplateUpdateInput,
+} from './query-template.validator.js';
 
 export { validateBody, validateParams, validateQuery } from './middleware.js';
