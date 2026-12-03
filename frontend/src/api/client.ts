@@ -18,6 +18,18 @@ export interface ApiError {
   details?: Record<string, unknown>;
 }
 
+export class ApiClientError extends Error implements ApiError {
+  constructor(
+    readonly code: string,
+    readonly status: number,
+    readonly details?: Record<string, unknown>,
+    message = 'Request failed',
+  ) {
+    super(message);
+    this.name = 'ApiClientError';
+  }
+}
+
 // API Client class.
 //
 // Sessions are httpOnly cookies issued by the backend. The browser sends
@@ -42,13 +54,14 @@ export class ApiClient {
     this.client.interceptors.response.use(
       (response) => response,
       (error: AxiosError<ApiError>) => {
-        const apiError: ApiError = {
-          message: error.response?.data?.message ?? error.message,
-          code: error.response?.data?.code ?? 'UNKNOWN_ERROR',
-          status: error.response?.status ?? 0,
-          details: error.response?.data?.details,
-        };
-        return Promise.reject(apiError);
+        return Promise.reject(
+          new ApiClientError(
+            error.response?.data?.code ?? 'UNKNOWN_ERROR',
+            error.response?.status ?? 0,
+            error.response?.data?.details,
+            error.response?.data?.message ?? error.message,
+          ),
+        );
       },
     );
   }
@@ -65,6 +78,11 @@ export class ApiClient {
 
   async put<T>(url: string, data?: unknown): Promise<T> {
     const response = await this.client.put<ApiResponse<T>>(url, data);
+    return response.data.data;
+  }
+
+  async patch<T>(url: string, data?: unknown): Promise<T> {
+    const response = await this.client.patch<ApiResponse<T>>(url, data);
     return response.data.data;
   }
 

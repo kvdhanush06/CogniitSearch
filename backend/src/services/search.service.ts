@@ -62,12 +62,9 @@ export class SearchService {
     }
 
     // Step 2: Rank results
-    let { rankedResults, duration: rankingDuration } = this.executeRanking(
-      searchResults,
-      query,
-      pipelineConfig,
-    );
-    rankedResults = filterSearchResults(rankedResults, pipelineConfig);
+    const { rankedResults: initiallyRankedResults, duration: rankingDuration } =
+      this.executeRanking(searchResults, query, pipelineConfig);
+    const rankedResults = filterSearchResults(initiallyRankedResults, pipelineConfig);
 
     // Step 3: Crawl top pages (if enabled)
     let crawledPages = new Map<string, CrawledPage>();

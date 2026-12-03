@@ -22,12 +22,8 @@ export function FeatureCard({ icon, title, description, className = '' }: Featur
         {icon}
       </div>
 
-      <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-50">
-        {title}
-      </h3>
-      <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-400">
-        {description}
-      </p>
+      <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-50">{title}</h3>
+      <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-400">{description}</p>
 
       {/* Subtle gradient overlay on hover */}
       <div

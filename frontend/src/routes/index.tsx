@@ -1,5 +1,5 @@
 import { type RouteObject } from 'react-router-dom';
-import { ChatPage, HomePage, LoginPage, ConversationDetailPage } from '@/pages';
+import { ChatPage, HomePage, LoginPage, ConversationDetailPage, ProjectsPage } from '@/pages';
 import { ProtectedRoute } from './ProtectedRoute';
 
 function NotFoundPage() {
@@ -19,6 +19,14 @@ function NotFoundPage() {
 export const routes: RouteObject[] = [
   { path: '/', element: <HomePage /> },
   { path: '/login', element: <LoginPage /> },
+  {
+    path: '/projects',
+    element: (
+      <ProtectedRoute>
+        <ProjectsPage />
+      </ProtectedRoute>
+    ),
+  },
   {
     path: '/chat',
     element: (

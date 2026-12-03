@@ -28,19 +28,10 @@ export class StreamSessionRegistry {
     this.ttlSeconds = ttlSeconds;
   }
 
-  async register(
-    conversationId: string,
-    messageId: string,
-    answerJobId: string,
-  ): Promise<void> {
+  async register(conversationId: string, messageId: string, answerJobId: string): Promise<void> {
     if (!conversationId || !messageId || !answerJobId) return;
     try {
-      await redis.set(
-        keyFor(conversationId, messageId),
-        answerJobId,
-        'EX',
-        this.ttlSeconds,
-      );
+      await redis.set(keyFor(conversationId, messageId), answerJobId, 'EX', this.ttlSeconds);
     } catch (err) {
       // Best-effort. A failed SET only means reattach won't find a
       // live session — the original POST /chat stream is unaffected.
@@ -51,18 +42,12 @@ export class StreamSessionRegistry {
     }
   }
 
-  async lookup(
-    conversationId: string,
-    messageId: string,
-  ): Promise<string | null> {
+  async lookup(conversationId: string, messageId: string): Promise<string | null> {
     if (!conversationId || !messageId) return null;
     try {
       return await redis.get(keyFor(conversationId, messageId));
     } catch (err) {
-      logger.warn(
-        { err, conversationId, messageId },
-        'Failed to look up stream session in Redis',
-      );
+      logger.warn({ err, conversationId, messageId }, 'Failed to look up stream session in Redis');
       return null;
     }
   }

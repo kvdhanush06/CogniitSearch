@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { conversationsApi } from '@/api';
-import type {
-  ConversationListItem,
-  ConversationDetail,
-} from '@/api';
+import type { ConversationListItem, ConversationDetail } from '@/api';
 
 interface UseConversationsReturn {
   conversations: ConversationListItem[];
@@ -45,17 +42,14 @@ export function useConversations(): UseConversationsReturn {
     }
   }, []);
 
-  const remove = useCallback(
-    async (id: string) => {
-      try {
-        await conversationsApi.delete(id);
-        setConversations((prev) => prev.filter((c) => c.id !== id));
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to delete conversation');
-      }
-    },
-    [],
-  );
+  const remove = useCallback(async (id: string) => {
+    try {
+      await conversationsApi.delete(id);
+      setConversations((prev) => prev.filter((c) => c.id !== id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete conversation');
+    }
+  }, []);
 
   return { conversations, isLoading, error, refresh, load, remove };
 }

@@ -35,6 +35,7 @@ function invalid(code: DocumentValidationErrorCode, message: string): DocumentUp
 function sanitizeFilename(originalName: string): string | null {
   const basename = originalName.replace(/\\/g, '/').split('/').at(-1) ?? '';
   const cleaned = basename
+    // eslint-disable-next-line no-control-regex -- strip control bytes from untrusted filenames
     .replace(/[\u0000-\u001f\u007f]/g, '')
     .replace(/[^\p{L}\p{N}._ -]/gu, '_')
     .trim()

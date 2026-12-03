@@ -17,8 +17,7 @@ interface ProgressStepperProps {
   className?: string;
 }
 
-const stageIndex = (s: PipelineStage): number =>
-  STAGES.findIndex((stage) => stage.id === s);
+const stageIndex = (s: PipelineStage): number => STAGES.findIndex((stage) => stage.id === s);
 
 export function ProgressStepper({ currentStage, message, className }: ProgressStepperProps) {
   const currentIdx = currentStage ? stageIndex(currentStage) : -1;

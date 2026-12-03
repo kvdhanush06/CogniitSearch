@@ -30,7 +30,7 @@ server.listen(env.PORT, env.HOST, () => {
       env: env.NODE_ENV,
       pid: process.pid,
     },
-    `Server started on http://${env.HOST}:${env.PORT}`
+    `Server started on http://${env.HOST}:${env.PORT}`,
   );
 });
 

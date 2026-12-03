@@ -1,10 +1,5 @@
 import { Header, Footer } from '@/components/layout';
-import {
-  Hero,
-  Features,
-  HowItWorks,
-  SampleAnswer,
-} from '@/components/landing';
+import { Hero, Features, HowItWorks, SampleAnswer } from '@/components/landing';
 
 export function HomePage() {
   return (

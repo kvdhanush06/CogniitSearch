@@ -16,7 +16,7 @@ export function LoginPage() {
   useEffect(() => {
     if (user && !isLoading) {
       const next = searchParams.get('next') ?? '/chat';
-      navigate(next, { replace: true });
+      void navigate(next, { replace: true });
     }
   }, [user, isLoading, navigate, searchParams]);
 
@@ -26,9 +26,10 @@ export function LoginPage() {
     if (err) {
       toast({
         title: 'Sign-in failed',
-        description: err === 'exchange_failed'
-          ? 'We could not complete the Google sign-in. Please try again.'
-          : 'Something went wrong during sign-in.',
+        description:
+          err === 'exchange_failed'
+            ? 'We could not complete the Google sign-in. Please try again.'
+            : 'Something went wrong during sign-in.',
         variant: 'destructive',
       });
     }
@@ -62,8 +63,8 @@ export function LoginPage() {
             {isLoading ? 'Redirecting…' : 'Continue with Google'}
           </Button>
           <p className="text-center text-xs text-muted-foreground">
-            We only access your name, email, and profile photo.
-            See the backend&rsquo;s Supabase project for data handling.
+            We only access your name, email, and profile photo. See the backend&rsquo;s Supabase
+            project for data handling.
           </p>
         </CardContent>
       </Card>

@@ -9,7 +9,13 @@
  *
  * The frontend parses `data: <json>\n\n` lines; each line is one chunk.
  */
-export type StreamChunkType = 'content' | 'progress' | 'follow_ups' | 'done' | 'error' | 'conversation';
+export type StreamChunkType =
+  | 'content'
+  | 'progress'
+  | 'follow_ups'
+  | 'done'
+  | 'error'
+  | 'conversation';
 
 export interface StreamChunkContent {
   type: 'content';

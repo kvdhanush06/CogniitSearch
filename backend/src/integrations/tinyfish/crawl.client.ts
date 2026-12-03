@@ -69,10 +69,7 @@ function createCrawlAxiosInstance(): AxiosInstance {
   });
 }
 
-async function withRetry<T>(
-  fn: () => Promise<T>,
-  context: string,
-): Promise<T> {
+async function withRetry<T>(fn: () => Promise<T>, context: string): Promise<T> {
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
@@ -171,10 +168,7 @@ function classifyLink(pageUrl: string, linkHref: string): 'internal' | 'external
   }
 }
 
-async function runWithConcurrency<T>(
-  tasks: (() => Promise<T>)[],
-  limit: number,
-): Promise<T[]> {
+async function runWithConcurrency<T>(tasks: (() => Promise<T>)[], limit: number): Promise<T[]> {
   const results: T[] = [];
   let index = 0;
 
@@ -238,11 +232,7 @@ export class TinyfishCrawlClient {
       const realResult =
         response.data.results.find((r) => r.url === params.url) ?? response.data.results[0];
       if (!realResult) {
-        throw new TinyfishCrawlError(
-          `No result returned for ${params.url}`,
-          'NO_RESULT',
-          0,
-        );
+        throw new TinyfishCrawlError(`No result returned for ${params.url}`, 'NO_RESULT', 0);
       }
 
       const adapted = adaptFetchResult(realResult, startedAt, wantLinks);
@@ -261,19 +251,14 @@ export class TinyfishCrawlClient {
       if (error instanceof TinyfishCrawlError) throw error;
       const { message, code, status } = extractApiError(error);
 
-      logger.error(
-        { url: params.url, code, status, message },
-        'Tinyfish crawl request failed',
-      );
+      logger.error({ url: params.url, code, status, message }, 'Tinyfish crawl request failed');
 
       throw new TinyfishCrawlError(message, code, status);
     }
   }
 
   async crawlMultiple(urls: string[]): Promise<TinyfishCrawlResponse[]> {
-    const tasks = urls.map(
-      (url) => () => this.crawl({ url }),
-    );
+    const tasks = urls.map((url) => () => this.crawl({ url }));
 
     return runWithConcurrency(tasks, CONCURRENCY_LIMIT);
   }

@@ -12,6 +12,7 @@ export function normalizeExtractedText(text: string, limits: TextNormalizationLi
   const maxCharacters = limits.maxCharacters ?? 1_000_000;
   if (text.length > maxCharacters) throw new Error('Document extraction limit exceeded.');
   const normalized = text
+    // eslint-disable-next-line no-control-regex -- remove binary control bytes from extracted text
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ')
     .replace(/\r\n?/g, '\n')
     .replace(/[\t\f\v ]+/g, ' ')

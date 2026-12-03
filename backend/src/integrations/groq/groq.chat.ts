@@ -92,7 +92,7 @@ export class GroqChatClient {
           try {
             const parsed = JSON.parse(trimmed.slice(6)) as GroqStreamChunk;
             yield parsed;
-          } catch (error) {
+          } catch {
             logger.warn({ chunk: trimmed }, 'Failed to parse Groq stream chunk');
           }
         }

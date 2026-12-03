@@ -28,25 +28,20 @@ export const useChatStore = create<ChatState>((set) => ({
   error: null,
 
   // Actions
-  setCurrentConversation: (conversation) =>
-    set({ currentConversation: conversation }),
+  setCurrentConversation: (conversation) => set({ currentConversation: conversation }),
 
   addMessage: (message) =>
     set((state) => ({
       messages: [...state.messages, message],
     })),
 
-  setMessages: (messages) =>
-    set({ messages }),
+  setMessages: (messages) => set({ messages }),
 
-  setLoading: (loading) =>
-    set({ isLoading: loading }),
+  setLoading: (loading) => set({ isLoading: loading }),
 
-  setStreaming: (streaming) =>
-    set({ isStreaming: streaming }),
+  setStreaming: (streaming) => set({ isStreaming: streaming }),
 
-  setError: (error) =>
-    set({ error }),
+  setError: (error) => set({ error }),
 
   clearChat: () =>
     set({

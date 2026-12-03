@@ -23,17 +23,13 @@ export const useUIStore = create<UIState>()(
       activeTab: 'chat',
 
       // Actions
-      toggleSidebar: () =>
-        set((state) => ({ sidebarOpen: !state.sidebarOpen })),
+      toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
 
-      setSidebarOpen: (open) =>
-        set({ sidebarOpen: open }),
+      setSidebarOpen: (open) => set({ sidebarOpen: open }),
 
-      setTheme: (theme) =>
-        set({ theme }),
+      setTheme: (theme) => set({ theme }),
 
-      setActiveTab: (tab) =>
-        set({ activeTab: tab }),
+      setActiveTab: (tab) => set({ activeTab: tab }),
     }),
     {
       // Persist UI prefs across reloads. We only persist the pieces

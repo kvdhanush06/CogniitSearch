@@ -142,7 +142,9 @@ export function ChatPage({
     const next = new URLSearchParams(searchParams);
     next.delete('q');
     setSearchParams(next, { replace: true });
-    void handleSend(initialQuery);
+    void handleSend(initialQuery).catch((error: unknown) => {
+      console.error('Failed to start the requested chat:', error);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuery]);
 

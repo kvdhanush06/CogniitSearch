@@ -36,6 +36,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=4000
 ENV HOST=0.0.0.0
+ENV API_PREFIX=/api/v1
 
 # Create a non-root user for the runtime.
 RUN addgroup -S app && adduser -S app -G app
@@ -59,7 +60,7 @@ EXPOSE 4000
 
 # Healthcheck — the /health endpoint also reports queue stats.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
-  CMD wget --quiet --tries=1 --spider http://localhost:4000/health || exit 1
+  CMD-SHELL wget --quiet --tries=1 --spider "http://localhost:4000${API_PREFIX}/health" || exit 1
 
 # Default command runs API + workers in parallel (npm-run-all -p).
 CMD ["npm", "run", "start:all"]

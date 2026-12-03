@@ -26,6 +26,20 @@ import {
   getKeyPoints,
   compareDocuments,
   answerFromDocument,
+  listResearchProjects,
+  searchResearchProjects,
+  createResearchProject,
+  updateResearchProject,
+  deleteResearchProject,
+  getResearchProject,
+  addProjectConversation,
+  removeProjectConversation,
+  saveProjectSource,
+  removeProjectSource,
+  createProjectNote,
+  updateProjectNote,
+  deleteProjectNote,
+  generateProjectReport,
 } from '../controllers/index.js';
 import {
   validateBody,
@@ -41,6 +55,14 @@ import {
   conversationSearchSchema,
   conversationBranchSchema,
   conversationDuplicateSchema,
+  projectParamsSchema,
+  projectCreateSchema,
+  projectUpdateSchema,
+  projectSearchSchema,
+  projectNoteCreateSchema,
+  projectSourceCreateSchema,
+  projectConversationCreateSchema,
+  projectReportCreateSchema,
 } from '../controllers/validators/index.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
 import { rateLimit } from '../middleware/rateLimit.middleware.js';
@@ -57,6 +79,68 @@ router.post('/auth/google', startGoogleSignIn);
 router.get('/auth/callback', handleOAuthCallback);
 router.post('/auth/logout', logout);
 router.get('/auth/me', requireAuth, me);
+
+router.use('/projects', requireAuth, rateLimit);
+router.get('/projects/search', validateQuery(projectSearchSchema), searchResearchProjects);
+router.get('/projects', listResearchProjects);
+router.post('/projects', validateBody(projectCreateSchema), createResearchProject);
+router.get('/projects/:id', validateParams(projectParamsSchema), getResearchProject);
+router.patch(
+  '/projects/:id',
+  validateParams(projectParamsSchema),
+  validateBody(projectUpdateSchema),
+  updateResearchProject,
+);
+router.delete('/projects/:id', validateParams(projectParamsSchema), deleteResearchProject);
+router.post(
+  '/projects/:id/conversations',
+  validateParams(projectParamsSchema),
+  validateBody(projectConversationCreateSchema),
+  addProjectConversation,
+);
+router.delete(
+  '/projects/:id/conversations/:conversationId',
+  validateParams(
+    projectParamsSchema.extend({
+      conversationId: projectConversationCreateSchema.shape.conversationId,
+    }),
+  ),
+  removeProjectConversation,
+);
+router.post(
+  '/projects/:id/sources',
+  validateParams(projectParamsSchema),
+  validateBody(projectSourceCreateSchema),
+  saveProjectSource,
+);
+router.delete(
+  '/projects/:id/sources/:sourceId',
+  validateParams(projectParamsSchema.extend({ sourceId: projectParamsSchema.shape.id })),
+  removeProjectSource,
+);
+router.post(
+  '/projects/:id/notes',
+  validateParams(projectParamsSchema),
+  validateBody(projectNoteCreateSchema),
+  createProjectNote,
+);
+router.post(
+  '/projects/:id/reports/generate',
+  validateParams(projectParamsSchema),
+  validateBody(projectReportCreateSchema),
+  generateProjectReport,
+);
+router.patch(
+  '/projects/:id/notes/:noteId',
+  validateParams(projectParamsSchema.extend({ noteId: projectParamsSchema.shape.id })),
+  validateBody(projectNoteCreateSchema.partial()),
+  updateProjectNote,
+);
+router.delete(
+  '/projects/:id/notes/:noteId',
+  validateParams(projectParamsSchema.extend({ noteId: projectParamsSchema.shape.id })),
+  deleteProjectNote,
+);
 
 router.post('/search', rateLimit, validateBody(searchRequestSchema), search);
 

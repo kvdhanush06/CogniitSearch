@@ -23,7 +23,7 @@ export function ConversationDetailPage() {
 
   useEffect(() => {
     if (!id) {
-      navigate('/chat', { replace: true });
+      void navigate('/chat', { replace: true });
       return;
     }
     let cancelled = false;
@@ -49,9 +49,16 @@ export function ConversationDetailPage() {
         .reverse()
         .find((m) => m.role === 'user');
       if (lastUser) {
-        void reattach(data.id, lastUser.id);
+        void reattach(data.id, lastUser.id).catch((reattachError: unknown) => {
+          console.error('Could not reconnect to the conversation stream:', reattachError);
+        });
       }
-    })();
+    })().catch((loadError: unknown) => {
+      if (!cancelled) {
+        setError(loadError instanceof Error ? loadError.message : 'Could not load conversation');
+        setLoading(false);
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -73,7 +80,7 @@ export function ConversationDetailPage() {
             <AlertCircle className="h-8 w-8 text-destructive" />
             <h2 className="text-lg font-semibold">Could not load conversation</h2>
             <p className="text-sm text-muted-foreground">{error ?? 'Unknown error'}</p>
-            <Button onClick={() => navigate('/chat')}>Start a new chat</Button>
+            <Button onClick={() => void navigate('/chat')}>Start a new chat</Button>
           </CardContent>
         </Card>
       </div>

@@ -66,10 +66,7 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
 
   try {
     const session = await exchangeCodeForSession(code);
-    const maxAgeMs = Math.max(
-      session.expiresIn * 1000,
-      env.COOKIE_MAX_AGE_MS,
-    );
+    const maxAgeMs = Math.max(session.expiresIn * 1000, env.COOKIE_MAX_AGE_MS);
     setSessionCookie(res, session.accessToken, maxAgeMs);
     logger.info({ userId: session.user.id, email: session.user.email }, 'User signed in');
 

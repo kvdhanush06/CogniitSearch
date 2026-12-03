@@ -81,7 +81,9 @@ function renderWithCitations(text: string, sources: Source[]): ReactNode[] {
 function stripReferencesSection(text: string): string {
   // Common variants the model uses: "References:", "**References**",
   // "## References", "Sources:", etc. Match on its own line.
-  const cutMatch = text.match(/(\n+(?:#{0,6}\s*\**\s*)(References|Sources|Citations|Bibliography)\b[:\s*]*[\s\S]*$)/i);
+  const cutMatch = text.match(
+    /(\n+(?:#{0,6}\s*\**\s*)(References|Sources|Citations|Bibliography)\b[:\s*]*[\s\S]*$)/i,
+  );
   if (cutMatch && cutMatch.index !== undefined) {
     return text.slice(0, cutMatch.index).trimEnd();
   }

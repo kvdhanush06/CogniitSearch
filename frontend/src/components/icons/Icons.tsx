@@ -109,11 +109,7 @@ export function MoonIcon(props: IconProps) {
 export function ArrowRightIcon(props: IconProps) {
   return (
     <svg {...baseProps} {...props}>
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3"
-      />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
     </svg>
   );
 }
@@ -133,11 +129,7 @@ export function ArrowLongRightIcon(props: IconProps) {
 export function CheckIcon(props: IconProps) {
   return (
     <svg {...baseProps} {...props}>
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="m4.5 12.75 6 6 9-13.5"
-      />
+      <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
     </svg>
   );
 }
@@ -156,12 +148,7 @@ export function BrainIcon(props: IconProps) {
 
 export function GithubIcon(props: IconProps) {
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      {...props}
-    >
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" {...props}>
       <path
         fillRule="evenodd"
         clipRule="evenodd"
@@ -174,12 +161,7 @@ export function GithubIcon(props: IconProps) {
 export function LogoMark(props: IconProps) {
   // A small custom mark: layered rounded squares forming a stylised "C" for Cogniit.
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 32 32"
-      fill="none"
-      {...props}
-    >
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" {...props}>
       <defs>
         <linearGradient id="logoGrad" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#6366f1" />

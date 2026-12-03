@@ -18,6 +18,22 @@ export {
   persistMessage,
 } from './conversation.controller.js';
 export { health } from './health.controller.js';
+export {
+  listResearchProjects,
+  searchResearchProjects,
+  createResearchProject,
+  updateResearchProject,
+  deleteResearchProject,
+  getResearchProject,
+  addProjectConversation,
+  removeProjectConversation,
+  saveProjectSource,
+  removeProjectSource,
+  createProjectNote,
+  updateProjectNote,
+  deleteProjectNote,
+  generateProjectReport,
+} from './research-project.controller.js';
 export { reattachStream } from './reattach-stream.controller.js';
 export {
   uploadDocument,

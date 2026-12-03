@@ -73,8 +73,7 @@ export function SampleAnswer() {
             An answer, not a guess
           </h2>
           <p className="mt-4 text-base text-gray-600 dark:text-gray-400">
-            Every claim is grounded in a real source. Click a marker to see
-            where it came from.
+            Every claim is grounded in a real source. Click a marker to see where it came from.
           </p>
         </div>
 
@@ -127,9 +126,7 @@ export function SampleAnswer() {
                       <p className="truncate font-medium text-gray-900 dark:text-gray-100">
                         {s.title}
                       </p>
-                      <p className="truncate text-xs text-gray-500 dark:text-gray-500">
-                        {s.url}
-                      </p>
+                      <p className="truncate text-xs text-gray-500 dark:text-gray-500">{s.url}</p>
                     </div>
                     <span className="hidden items-center gap-2 text-xs text-gray-500 sm:flex">
                       <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
@@ -147,7 +144,7 @@ export function SampleAnswer() {
         </div>
 
         <p className="mt-4 text-center text-xs text-gray-400 dark:text-gray-600">
-          Mock example. Real answers use live web search and stream as they're generated.
+          Mock example. Real answers use live web search and stream as they&apos;re generated.
         </p>
       </div>
     </section>

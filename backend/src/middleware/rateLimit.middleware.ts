@@ -18,7 +18,12 @@ function identityFor(req: Request): string {
   return `ip:${req.ip || req.socket.remoteAddress || 'unknown'}`;
 }
 
-function refill(state: BucketState, capacity: number, refillPerHour: number, nowMs: number): BucketState {
+function refill(
+  state: BucketState,
+  capacity: number,
+  refillPerHour: number,
+  nowMs: number,
+): BucketState {
   const elapsedMs = nowMs - state.lastRefillMs;
   if (elapsedMs <= 0) return state;
   const refillPerMs = refillPerHour / (60 * 60 * 1000);

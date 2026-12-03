@@ -30,23 +30,17 @@ export const useSearchStore = create<SearchState>((set) => ({
   hasSearched: false,
 
   // Actions
-  setQuery: (query) =>
-    set({ query }),
+  setQuery: (query) => set({ query }),
 
-  setResults: (results) =>
-    set({ results }),
+  setResults: (results) => set({ results }),
 
-  setSearchResponse: (response) =>
-    set({ searchResponse: response }),
+  setSearchResponse: (response) => set({ searchResponse: response }),
 
-  setLoading: (loading) =>
-    set({ isLoading: loading }),
+  setLoading: (loading) => set({ isLoading: loading }),
 
-  setError: (error) =>
-    set({ error }),
+  setError: (error) => set({ error }),
 
-  setHasSearched: (hasSearched) =>
-    set({ hasSearched }),
+  setHasSearched: (hasSearched) => set({ hasSearched }),
 
   clearSearch: () =>
     set({

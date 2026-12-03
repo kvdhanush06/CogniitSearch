@@ -47,112 +47,112 @@ export function ConversationSidebar({ isOpen, onClose: _onClose }: ConversationS
   return (
     <>
       <aside className="flex h-full w-72 flex-col border-r border-border bg-card">
-      <div className="flex items-center justify-between p-3">
-        <h2 className="text-sm font-semibold">Conversations</h2>
-        {/* No close button here — the hamburger in the chat page toolbar
+        <div className="flex items-center justify-between p-3">
+          <h2 className="text-sm font-semibold">Conversations</h2>
+          {/* No close button here — the hamburger in the chat page toolbar
             toggles open/close. Having two close affordances was confusing. */}
-      </div>
-      <div className="px-3 pb-2">
-        <Button
-          variant="outline"
-          className="w-full justify-start gap-2"
-          onClick={() => {
-            // Clear the visible chat list and evict any in-flight
-            // session so the next message starts fresh. The sidebar
-            // itself stays open (its state lives in useUIStore and is
-            // persisted — see the user's report: clicking this
-            // button used to silently close the menu).
-            clearChat();
-            for (const sid of sessions.keys()) evictSession(sid);
-            navigate('/chat');
-          }}
-        >
-          <Plus className="h-4 w-4" />
-          New conversation
-        </Button>
-      </div>
-      <Separator />
-      <ScrollArea className="flex-1">
-        {isLoading && conversations.length === 0 ? (
-          <div className="flex items-center justify-center p-6 text-sm text-muted-foreground">
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            Loading…
-          </div>
-        ) : conversations.length === 0 ? (
-          <div className="p-6 text-center text-sm text-muted-foreground">
-            No conversations yet.
-            <br />
-            Ask a question to get started.
-          </div>
-        ) : (
-          <ul className="p-2">
-            {conversations.map((conv) => {
-              const isActive = conv.id === activeId;
-              return (
-                <li key={conv.id} className="group">
-                  <div
-                    className={cn(
-                      'relative flex w-full items-start gap-2 rounded-md pl-3 pr-10 py-2 text-left text-sm transition-colors',
-                      'hover:bg-accent',
-                      isActive && 'bg-accent',
-                    )}
-                  >
-                    <MessageSquare className="mt-0.5 h-4 w-4 flex-shrink-0 text-muted-foreground" />
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/chat/${conv.id}`)}
-                      className="min-w-0 flex-1 cursor-pointer bg-transparent text-left"
+        </div>
+        <div className="px-3 pb-2">
+          <Button
+            variant="outline"
+            className="w-full justify-start gap-2"
+            onClick={() => {
+              // Clear the visible chat list and evict any in-flight
+              // session so the next message starts fresh. The sidebar
+              // itself stays open (its state lives in useUIStore and is
+              // persisted — see the user's report: clicking this
+              // button used to silently close the menu).
+              clearChat();
+              for (const sid of sessions.keys()) evictSession(sid);
+              void navigate('/chat');
+            }}
+          >
+            <Plus className="h-4 w-4" />
+            New conversation
+          </Button>
+        </div>
+        <Separator />
+        <ScrollArea className="flex-1">
+          {isLoading && conversations.length === 0 ? (
+            <div className="flex items-center justify-center p-6 text-sm text-muted-foreground">
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              Loading…
+            </div>
+          ) : conversations.length === 0 ? (
+            <div className="p-6 text-center text-sm text-muted-foreground">
+              No conversations yet.
+              <br />
+              Ask a question to get started.
+            </div>
+          ) : (
+            <ul className="p-2">
+              {conversations.map((conv) => {
+                const isActive = conv.id === activeId;
+                return (
+                  <li key={conv.id} className="group">
+                    <div
+                      className={cn(
+                        'relative flex w-full items-start gap-2 rounded-md pl-3 pr-10 py-2 text-left text-sm transition-colors',
+                        'hover:bg-accent',
+                        isActive && 'bg-accent',
+                      )}
                     >
-                      <p
-                        className="line-clamp-2 break-words font-medium leading-snug"
-                        title={conv.title || conv.query}
+                      <MessageSquare className="mt-0.5 h-4 w-4 flex-shrink-0 text-muted-foreground" />
+                      <button
+                        type="button"
+                        onClick={() => void navigate(`/chat/${conv.id}`)}
+                        className="min-w-0 flex-1 cursor-pointer bg-transparent text-left"
                       >
-                        {conv.title || conv.query}
-                      </p>
-                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                        {new Date(conv.updated_at).toLocaleString()}
-                      </p>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Delete conversation"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setPendingDelete({ id: conv.id, title: conv.title || conv.query });
-                      }}
-                      className="absolute right-2 top-2 flex h-7 w-7 flex-shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </ScrollArea>
-    </aside>
+                        <p
+                          className="line-clamp-2 break-words font-medium leading-snug"
+                          title={conv.title || conv.query}
+                        >
+                          {conv.title || conv.query}
+                        </p>
+                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                          {new Date(conv.updated_at).toLocaleString()}
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Delete conversation"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPendingDelete({ id: conv.id, title: conv.title || conv.query });
+                        }}
+                        className="absolute right-2 top-2 flex h-7 w-7 flex-shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </ScrollArea>
+      </aside>
 
-    {/* Custom delete-confirmation modal. The native dialog element
+      {/* Custom delete-confirmation modal. The native dialog element
         opens in the browser's top layer (escaping any
         overflow:hidden / transform ancestors) and gives us focus
         trapping, an inert backdrop, and Esc-to-close for free. */}
-    <DeleteConfirmModal
-      target={pendingDelete}
-      onCancel={() => setPendingDelete(null)}
-      onConfirm={async (id) => {
-        setPendingDelete(null);
-        await remove(id);
-        // If the user just deleted the conversation they were
-        // currently viewing, drop them back to a fresh chat and
-        // clear local state. Same as the "new conversation" path.
-        if (id === activeId) {
-          clearChat();
-          for (const sid of sessions.keys()) evictSession(sid);
-          navigate('/chat');
-        }
-      }}
-    />
+      <DeleteConfirmModal
+        target={pendingDelete}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={async (id) => {
+          setPendingDelete(null);
+          await remove(id);
+          // If the user just deleted the conversation they were
+          // currently viewing, drop them back to a fresh chat and
+          // clear local state. Same as the "new conversation" path.
+          if (id === activeId) {
+            clearChat();
+            for (const sid of sessions.keys()) evictSession(sid);
+            void navigate('/chat');
+          }
+        }}
+      />
     </>
   );
 }
@@ -165,6 +165,7 @@ interface DeleteConfirmModalProps {
 
 function DeleteConfirmModal({ target, onCancel, onConfirm }: DeleteConfirmModalProps) {
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLDialogElement | null>(null);
   // Sync the imperative showModal()/close() with the React state.
   // When `target` flips from null→{…} we open; when it flips to null
@@ -193,10 +194,7 @@ function DeleteConfirmModal({ target, onCancel, onConfirm }: DeleteConfirmModalP
       }}
       className={cn('p-0 backdrop:bg-black/50')}
     >
-      <Card
-        className="w-full max-w-md border-0 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <Card className="w-full max-w-md border-0 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <CardContent className="flex flex-col gap-4 p-6">
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-destructive/10 text-destructive">
@@ -220,14 +218,13 @@ function DeleteConfirmModal({ target, onCancel, onConfirm }: DeleteConfirmModalP
             <Button
               variant="destructive"
               disabled={busy}
-              onClick={async () => {
+              onClick={() => {
                 if (!target) return;
                 setBusy(true);
-                try {
-                  await onConfirm(target.id);
-                } finally {
-                  setBusy(false);
-                }
+                setError(null);
+                void Promise.resolve(onConfirm(target.id))
+                  .catch(() => setError('Could not delete this conversation. Please try again.'))
+                  .finally(() => setBusy(false));
               }}
             >
               {busy ? (
@@ -240,6 +237,11 @@ function DeleteConfirmModal({ target, onCancel, onConfirm }: DeleteConfirmModalP
               )}
             </Button>
           </div>
+          {error && (
+            <p className="mt-2 text-sm text-destructive" role="alert">
+              {error}
+            </p>
+          )}
         </CardContent>
       </Card>
     </dialog>

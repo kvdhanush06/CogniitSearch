@@ -106,6 +106,64 @@ export const conversationDuplicateSchema = strictObject({
   title: z.string().trim().min(1).max(120).optional(),
 }).default({});
 
+export const projectParamsSchema = strictObject({
+  id: z.string().uuid('Invalid project ID format'),
+});
+export const projectCreateSchema = strictObject({
+  name: z.string().trim().min(1).max(160),
+  description: z.string().max(4000).default(''),
+});
+export const projectUpdateSchema = strictObject({
+  name: z.string().trim().min(1).max(160).optional(),
+  description: z.string().max(4000).optional(),
+  archived: z.boolean().optional(),
+});
+export const projectSearchSchema = strictObject({
+  query: z.string().trim().min(1).max(200),
+  includeArchived: z.coerce.boolean().default(false),
+});
+export const projectNoteCreateSchema = strictObject({
+  title: z.string().trim().min(1).max(200),
+  content: z.string().max(20000).default(''),
+});
+export const projectSourceCreateSchema = strictObject({
+  url: z
+    .string()
+    .url()
+    .max(4096)
+    .refine((value) => {
+      try {
+        return ['http:', 'https:'].includes(new URL(value).protocol);
+      } catch {
+        return false;
+      }
+    }),
+  canonicalUrl: z
+    .string()
+    .url()
+    .max(4096)
+    .refine((value) => {
+      try {
+        return ['http:', 'https:'].includes(new URL(value).protocol);
+      } catch {
+        return false;
+      }
+    })
+    .optional(),
+  title: z.string().trim().min(1).max(1000),
+  domain: z.string().max(253).optional(),
+  sourceType: z.enum(['web', 'paper', 'news', 'docs', 'file']).default('web'),
+  evidenceExcerpt: z.string().max(12000).optional(),
+  note: z.string().max(4000).default(''),
+});
+export const projectConversationCreateSchema = strictObject({
+  conversationId: z.string().uuid('Invalid conversation ID format'),
+});
+export const projectReportCreateSchema = strictObject({
+  title: z.string().trim().min(1).max(200),
+  query: z.string().trim().min(1).max(1000),
+});
+
 export const errorResponseSchema = strictObject({
   success: z.literal(false),
   error: strictObject({

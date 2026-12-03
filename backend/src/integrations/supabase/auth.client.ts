@@ -33,8 +33,7 @@ function toSessionUser(u: {
 }): SessionUser {
   const meta = (u.user_metadata ?? {}) as Record<string, unknown>;
   const app = (u.app_metadata ?? {}) as Record<string, unknown>;
-  const provider =
-    typeof app.provider === 'string' ? app.provider : null;
+  const provider = typeof app.provider === 'string' ? app.provider : null;
   return {
     id: u.id,
     email: u.email ?? null,
