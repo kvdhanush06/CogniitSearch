@@ -1,6 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SearchIcon, ArrowRightIcon, MessageSquareIcon } from '@/components/icons';
+import { conversationsApi } from '@/api';
+import { useAuth } from '@/hooks';
+import { getRecentSearchSuggestions } from '@/lib/recent-searches';
 
 const SUGGESTIONS = [
   'What were the biggest AI breakthroughs of 2025?',
@@ -15,7 +18,49 @@ function buildChatUrl(query: string): string {
 
 export function Hero() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const userId = user?.id;
   const [value, setValue] = useState('');
+  const [recentConversations, setRecentConversations] = useState<
+    Array<{ id: string; query: string; updated_at: string }>
+  >([]);
+  const [loadingRecent, setLoadingRecent] = useState(false);
+  const [recentError, setRecentError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!userId) {
+      setRecentConversations([]);
+      setLoadingRecent(false);
+      setRecentError(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    setLoadingRecent(true);
+    setRecentError(false);
+    void conversationsApi
+      .list({ limit: 50 })
+      .then(({ conversations }) => {
+        if (active) setRecentConversations(conversations);
+      })
+      .catch(() => {
+        if (active) setRecentError(true);
+      })
+      .finally(() => {
+        if (active) setLoadingRecent(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  const recentSuggestions = useMemo(
+    () => getRecentSearchSuggestions(recentConversations, value, 5),
+    [recentConversations, value],
+  );
 
   const submit = (raw: string) => {
     const trimmed = raw.trim();
@@ -102,6 +147,52 @@ export function Hero() {
             </div>
           </div>
         </form>
+
+        {user && (
+          <section
+            className="mx-auto mt-5 max-w-2xl text-left"
+            aria-labelledby="recent-searches-title"
+          >
+            <h2
+              id="recent-searches-title"
+              className="mb-2 text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400"
+            >
+              Recent searches
+            </h2>
+            {loadingRecent ? (
+              <p className="text-sm text-gray-500 dark:text-gray-400" role="status">
+                Loading recent searches…
+              </p>
+            ) : recentError ? (
+              <p className="text-sm text-gray-500 dark:text-gray-400" role="status">
+                Recent searches could not be loaded.
+              </p>
+            ) : recentSuggestions.length > 0 ? (
+              <ul className="flex flex-wrap gap-2">
+                {recentSuggestions.map((conversation) => (
+                  <li key={conversation.id}>
+                    <button
+                      type="button"
+                      onClick={() => void navigate(`/chat/${encodeURIComponent(conversation.id)}`)}
+                      className="rounded-full border border-gray-200 bg-white/70 px-3 py-1.5 text-xs text-gray-700 transition-colors hover:border-fuchsia-300 hover:bg-fuchsia-50 hover:text-fuchsia-700 dark:border-gray-800 dark:bg-gray-900/70 dark:text-gray-300 dark:hover:border-fuchsia-700 dark:hover:bg-fuchsia-950/30 dark:hover:text-fuchsia-300"
+                      aria-label={`Open recent search: ${conversation.query}`}
+                    >
+                      {conversation.query}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : recentConversations.length > 0 ? (
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                No recent searches match “{value.trim()}”.
+              </p>
+            ) : (
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                Your recent searches will appear here.
+              </p>
+            )}
+          </section>
+        )}
 
         {/* Direct entry into the chat interface for users who just
             want to land in a blank conversation without typing a
