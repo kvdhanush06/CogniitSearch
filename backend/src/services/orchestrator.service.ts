@@ -13,7 +13,7 @@ import { sourceCategory } from './search-filtering.js';
 import type { RankedResult, CrawledPage } from './search.types.js';
 
 const STAGE_LABELS: Record<PipelineStage, string> = {
-  search: 'Searching the web…',
+  search: 'Understanding the question and searching sources…',
   rank: 'Ranking sources…',
   crawl: 'Reading pages…',
   context: 'Composing context…',

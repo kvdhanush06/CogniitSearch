@@ -14,6 +14,7 @@ import { DEFAULT_PIPELINE_CONFIG, MODE_PRESETS, SearchMode } from './search.type
 import type { TinyfishSearchParams } from '../integrations/tinyfish/search.types.js';
 import { filterSearchResults, hostMatches } from './search-filtering.js';
 import { deduplicateSearchResults } from './search-deduplication.js';
+import { mergePlannedResults, planResearchQueries } from './query-planner.js';
 
 export interface SearchPipelineResult {
   query: string;
@@ -32,6 +33,76 @@ export interface SearchPipelineResult {
 }
 
 export class SearchService {
+  /** Run bounded query branches concurrently, then merge evidence without allowing one branch to dominate. */
+  async executePlannedPipeline(
+    query: string,
+    userId: string,
+    config: Partial<SearchPipelineConfig> = {},
+    mode?: SearchMode,
+    planningQuery = query,
+  ): Promise<SearchPipelineResult> {
+    const startedAt = Date.now();
+    const plan = planResearchQueries(planningQuery, query);
+    logger.info(
+      { intent: plan.intent, queryCount: plan.queries.length },
+      'Research query plan created',
+    );
+    const branches = await Promise.allSettled(
+      plan.queries.map((plannedQuery) => this.executePipeline(plannedQuery, userId, config, mode)),
+    );
+    const successful = branches.flatMap((branch) =>
+      branch.status === 'fulfilled' ? [branch.value] : [],
+    );
+    const failed = branches.length - successful.length;
+    if (failed > 0) {
+      logger.warn(
+        { intent: plan.intent, failedBranches: failed, successfulBranches: successful.length },
+        'Some planned search branches failed; continuing with available results',
+      );
+    }
+    if (successful.length === 0) throw new Error('All planned search branches failed');
+
+    const rankedResults = mergePlannedResults(
+      successful.map((branch) => branch.rankedResults),
+    ).slice(0, successful[0]?.metadata.config.maxSearchResults ?? 20);
+    const contextSources = mergePlannedResults(
+      successful.map((branch) => branch.context.sources),
+    ).slice(0, successful[0]?.metadata.config.maxContextSources ?? 5);
+    const crawled = mergePlannedResults(
+      successful.map((branch) => [...branch.crawledPages.values()]),
+    );
+    const metadata = {
+      totalResults: successful.reduce((total, branch) => total + branch.metadata.totalResults, 0),
+      searchDuration: Math.max(...successful.map((branch) => branch.metadata.searchDuration)),
+      rankingDuration: Math.max(...successful.map((branch) => branch.metadata.rankingDuration)),
+      crawlDuration: Math.max(...successful.map((branch) => branch.metadata.crawlDuration)),
+      contextBuildDuration: Math.max(
+        ...successful.map((branch) => branch.metadata.contextBuildDuration),
+      ),
+      totalDuration: Date.now() - startedAt,
+      config: successful[0]!.metadata.config,
+    };
+    const context: BuiltContext = {
+      query,
+      sources: contextSources,
+      totalSources: contextSources.length,
+      contextLength: contextSources.reduce((total, source) => total + source.content.length, 0),
+      metadata: {
+        searchDuration: metadata.searchDuration,
+        rankingDuration: metadata.rankingDuration,
+        crawlDuration: metadata.crawlDuration,
+        totalDuration: metadata.totalDuration,
+      },
+    };
+    return {
+      query,
+      rankedResults,
+      crawledPages: new Map(crawled.map((page) => [page.url, page])),
+      context,
+      metadata,
+    };
+  }
+
   /** Execute the complete search pipeline: Search → Rank → Crawl → Build Context */
   async executePipeline(
     query: string,

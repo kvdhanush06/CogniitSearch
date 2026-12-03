@@ -48,11 +48,12 @@ export class SearchWorker {
           );
         }
 
-        const pipeline = await searchService.executePipeline(
+        const pipeline = await searchService.executePlannedPipeline(
           rewritten,
           userId,
           { ...searchConfig, enableCrawl: false },
           mode,
+          query,
         );
 
         const result: SearchJobResult = {
@@ -78,7 +79,14 @@ export class SearchWorker {
           messageId: job.data.messageId,
           correlationId,
         };
-        logger.info({ jobId, correlationId, ranked: result.ranked.length }, 'Search job completed');
+        logger.info(
+          {
+            jobId,
+            correlationId,
+            ranked: result.ranked.length,
+          },
+          'Search job completed',
+        );
         return result;
       },
       {
