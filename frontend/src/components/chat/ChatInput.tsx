@@ -1,4 +1,4 @@
-import { useState, useEffect, type FormEvent } from 'react';
+import { useState, useEffect, useRef, type FormEvent } from 'react';
 import type { SearchMode, SearchOptions } from '@/api';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -40,6 +40,23 @@ export function ChatInput({
   initialValue = '',
 }: ChatInputProps) {
   const [input, setInput] = useState(initialValue);
+  const searchInputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      const target = event.target;
+      const isTyping =
+        target instanceof HTMLElement &&
+        (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+      const commandKey = event.ctrlKey || event.metaKey;
+      if ((commandKey && event.key.toLowerCase() === 'k') || (event.key === '/' && !isTyping)) {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, []);
 
   useEffect(() => {
     if (initialValue) {
@@ -188,6 +205,7 @@ export function ChatInput({
         )}
       >
         <textarea
+          ref={searchInputRef}
           id="chat-search-input"
           aria-label="Research question"
           value={input}
@@ -236,7 +254,7 @@ export function ChatInput({
         </Button>
       </div>
       <p className="mt-2 text-center text-xs text-muted-foreground">
-        Press Enter to send, Shift+Enter for new line
+        Enter to send · Shift+Enter for a new line · / or Ctrl/Cmd+K to focus · Esc to clear
       </p>
     </form>
   );
