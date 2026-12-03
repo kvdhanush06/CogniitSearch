@@ -1,8 +1,10 @@
 import type { BuiltContext } from '../../services/search.types.js';
+import { SearchMode, type SearchMode as SearchModeValue } from '../../services/search.types.js';
 
 export interface AnswerPromptParams {
   query: string;
   context: BuiltContext;
+  mode?: SearchModeValue;
   conversationHistory?: Array<{
     role: 'system' | 'user' | 'assistant';
     content: string;
@@ -12,8 +14,28 @@ export interface AnswerPromptParams {
 /**
  * Build the system prompt for answer generation
  */
-export function buildAnswerSystemPrompt(): string {
+function modeGuidance(mode: SearchModeValue | undefined): string {
+  switch (mode) {
+    case SearchMode.Deep:
+      return 'Structure the answer around the requested sub-questions. Identify coverage gaps, disagreement between sources, and limits of the evidence.';
+    case SearchMode.Technical:
+    case SearchMode.Developer:
+      return 'Prioritize implementation details, API behavior, version constraints, and migration steps. Use code only when the evidence supports it and keep examples short.';
+    case SearchMode.Academic:
+      return 'Separate methods, findings, and limitations where the evidence supports those distinctions. Identify preprints or publication dates when known.';
+    case SearchMode.News:
+      return 'Emphasize chronology and distinguish publication dates from retrieval time. State when a source date is unknown.';
+    case SearchMode.Quick:
+    default:
+      return 'Lead with a concise direct answer, then give the strongest available evidence and any important limitation.';
+  }
+}
+
+export function buildAnswerSystemPrompt(mode?: SearchModeValue): string {
   return `You are an AI research assistant that provides accurate, well-sourced answers based on the provided context.
+
+## Search mode
+${modeGuidance(mode)}
 
 ## Guidelines:
 1. **Answer from context only** - Only use information from the provided sources
@@ -56,6 +78,9 @@ export function buildAnswerUserPrompt(params: AnswerPromptParams): string {
     title: source.title,
     url: source.url,
     relevance: source.relevanceScore,
+    domain: source.domain,
+    publishedDate: source.publishedDate,
+    sourceType: source.sourceType,
     content: source.content,
   }));
 
@@ -100,7 +125,7 @@ export function buildAnswerMessages(params: AnswerPromptParams): Array<{
   const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
     {
       role: 'system',
-      content: buildAnswerSystemPrompt(),
+      content: buildAnswerSystemPrompt(params.mode),
     },
   ];
 

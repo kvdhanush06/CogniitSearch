@@ -3,7 +3,7 @@ import { useSearchParams, Link, useParams } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { useChat } from '@/hooks';
 import { useChatStore, useUIStore } from '@/store';
-import type { SourceAttribution, ConversationMessage } from '@/api';
+import type { SourceAttribution, ConversationMessage, SearchMode, SearchOptions } from '@/api';
 import {
   ChatInput,
   ChatMessage,
@@ -14,7 +14,6 @@ import {
 } from '@/components/chat';
 import { LogoMark } from '@/components/icons';
 import { Button } from '@/components/ui/button';
-
 
 interface Message {
   id: string;
@@ -39,11 +38,7 @@ export function ChatPage({
   initialConversationId,
 }: ChatPageProps = {}) {
   const params = useParams<{ id: string }>();
-  const {
-    startStream,
-    reattach,
-    active,
-  } = useChat();
+  const { startStream, reattach, active } = useChat();
   const { messages: storeMessages, addMessage, setMessages: setStoreMessages } = useChatStore();
   // Sidebar state lives in the persisted UI store so it survives
   // reloads and route remounts. The previous local useState reset to
@@ -66,9 +61,41 @@ export function ChatPage({
   // The current session being shown. Starts null; populated by
   // auto-submit / first send / reattach.
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [searchMode, setSearchMode] = useState<SearchMode>('quick');
+  const [searchFilters, setSearchFilters] = useState<
+    Pick<
+      SearchOptions,
+      | 'dateFrom'
+      | 'dateTo'
+      | 'domain'
+      | 'sourceType'
+      | 'contentType'
+      | 'language'
+      | 'region'
+      | 'freshness'
+    >
+  >({});
   // Track the conversation id from the URL so the page can reattach
   // to a live or completed stream when the user reloads.
   const conversationIdFromUrl = params.id ?? initialConversationId ?? null;
+
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const editing =
+        target?.isContentEditable ||
+        ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName ?? '');
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        document.getElementById('chat-search-input')?.focus();
+      } else if (event.key === '/' && !editing) {
+        event.preventDefault();
+        document.getElementById('chat-search-input')?.focus();
+      }
+    };
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, []);
 
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -145,8 +172,7 @@ export function ChatPage({
   // conversation chunk) is the other. Prefer the live session's id
   // because the URL is set via history.replaceState and may not have
   // round-tripped through react-router's route match.
-  const followUpConversationId =
-    active.conversationId ?? conversationIdFromUrl ?? undefined;
+  const followUpConversationId = active.conversationId ?? conversationIdFromUrl ?? undefined;
 
   const handleSend = async (query: string): Promise<void> => {
     // Drop the seeded past-conversation view; this turn starts a new
@@ -159,6 +185,8 @@ export function ChatPage({
     const sid = await startStream({
       query,
       stream: true,
+      mode: searchMode,
+      ...searchFilters,
       // If we have an existing conversationId, pass it so the
       // controller threads the new message into the same row.
       ...(followUpConversationId ? { conversationId: followUpConversationId } : {}),
@@ -193,7 +221,15 @@ export function ChatPage({
       metadata: active.sources.length > 0 ? { sources: active.sources } : undefined,
     });
     window.dispatchEvent(new CustomEvent('cogniit:conversations:refresh'));
-  }, [active.isComplete, active.sessionId, active.content, active.conversationId, active.sources, storeMessages, addMessage]);
+  }, [
+    active.isComplete,
+    active.sessionId,
+    active.content,
+    active.conversationId,
+    active.sources,
+    storeMessages,
+    addMessage,
+  ]);
 
   // ---- Render --------------------------------------------------------
 
@@ -299,6 +335,10 @@ export function ChatPage({
           <div className="mx-auto max-w-3xl px-4 py-4">
             <ChatInput
               onSend={handleSend}
+              mode={searchMode}
+              onModeChange={setSearchMode}
+              filters={searchFilters}
+              onFiltersChange={(filters) => setSearchFilters(filters ?? {})}
               disabled={active.isStreaming}
               initialValue={initialQuery}
             />

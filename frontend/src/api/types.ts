@@ -1,13 +1,25 @@
-// Search-related types
-export interface SearchRequest {
-  query: string;
+export type SearchMode = 'quick' | 'deep' | 'technical' | 'academic' | 'news' | 'developer';
+export type SearchSourceType = 'paper' | 'news' | 'docs' | 'web';
+
+export interface SearchOptions {
+  mode?: SearchMode;
   maxResults?: number;
+  dateFrom?: string;
+  dateTo?: string;
+  domain?: string;
+  sourceType?: SearchSourceType;
   language?: string;
+  contentType?: 'web' | 'pdf';
+  country?: string;
   region?: string;
-  safeSearch?: boolean;
   freshness?: 'day' | 'week' | 'month' | 'none';
   enableCrawl?: boolean;
   enableRanking?: boolean;
+}
+
+// Search-related types
+export interface SearchRequest extends SearchOptions {
+  query: string;
 }
 
 export interface SearchResult {

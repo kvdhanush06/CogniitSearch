@@ -1,7 +1,8 @@
 import { apiClient } from './client.js';
+import type { SearchOptions } from './types.js';
 
 // Chat-related types
-export interface ChatRequest {
+export interface ChatRequest extends SearchOptions {
   query: string;
   conversationId?: string;
   model?: string;

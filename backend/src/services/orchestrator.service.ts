@@ -3,22 +3,13 @@ import { QueueEvents } from 'bullmq';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { searchQueue, crawlQueue, answerQueue } from '../queues/index.js';
-import {
-  createProgressSubscriber,
-  type RedisProgressSubscriber,
-} from './progress.publisher.js';
+import { createProgressSubscriber, type RedisProgressSubscriber } from './progress.publisher.js';
 import { StreamSubscriber } from './stream.subscriber.js';
 import { streamSessionRegistry } from './stream-session.registry.js';
-import type {
-  PipelineStage,
-  StreamChunk,
-  StreamChunkProgress,
-} from './stream.types.js';
-import type {
-  SearchJobResult,
-  CrawlJobResult,
-} from '../jobs/index.js';
-import type { BuiltContext } from './search.types.js';
+import type { PipelineStage, StreamChunk, StreamChunkProgress } from './stream.types.js';
+import type { SearchJobResult, CrawlJobResult } from '../jobs/index.js';
+import type { BuiltContext, SearchMode, SearchPipelineConfig } from './search.types.js';
+import { sourceCategory } from './search-filtering.js';
 import type { RankedResult, CrawledPage } from './search.types.js';
 
 const STAGE_LABELS: Record<PipelineStage, string> = {
@@ -29,7 +20,6 @@ const STAGE_LABELS: Record<PipelineStage, string> = {
   answer: 'Generating answer…',
   citation: 'Attaching citations…',
 };
-
 
 // Max characters per source when building the answer-job context.
 // 5 sources × 3000 chars = 15K chars (~4K tokens) for context alone,
@@ -99,6 +89,8 @@ export class Orchestrator {
     model?: string;
     temperature?: number;
     maxTokens?: number;
+    mode?: SearchMode;
+    searchConfig?: Partial<SearchPipelineConfig>;
     /** Prior user/assistant turns in this conversation, oldest first. The
      *  answer worker prepends them to the system+context prompt so the
      *  LLM has memory of what was already discussed. */
@@ -106,7 +98,7 @@ export class Orchestrator {
   }): Promise<OrchestratorResult> {
     const correlationId = `corr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const startedAt = Date.now();
-    logger.info({ correlationId, userId: opts.userId, query: opts.query }, 'Orchestrator.run START');
+    logger.info({ correlationId, queryLength: opts.query.length }, 'Orchestrator.run START');
 
     try {
       // --- Stage 1: search ---
@@ -118,7 +110,8 @@ export class Orchestrator {
         messageId: opts.messageId,
         correlationId,
         createdAt: new Date().toISOString(),
-        maxResults: env.TINYFISH_MAX_RESULTS,
+        mode: opts.mode,
+        searchConfig: opts.searchConfig,
         // The search worker uses the recent history to rewrite the
         // query so the search engine sees a self-contained phrase
         // (e.g. "Harkirat Singh age" instead of "what is his age").
@@ -134,13 +127,19 @@ export class Orchestrator {
       this.emit('search', STAGE_LABELS.search);
 
       const searchResult = await this.awaitJob<SearchJobResult>('search', searchId);
-      logger.info({ correlationId, searchId, hasResult: !!searchResult, cancelled: this.cancelled }, 'Orchestrator: search awaitJob returned');
+      logger.info(
+        { correlationId, searchId, hasResult: !!searchResult, cancelled: this.cancelled },
+        'Orchestrator: search awaitJob returned',
+      );
       if (this.cancelled) {
         logger.warn({ correlationId }, 'Orchestrator: cancelled after search');
         return this.aborted();
       }
       if (!searchResult) {
-        logger.warn({ correlationId, searchId }, 'Orchestrator: search awaitJob returned null — bailing out as failed');
+        logger.warn(
+          { correlationId, searchId },
+          'Orchestrator: search awaitJob returned null — bailing out as failed',
+        );
         this.fail('Search job failed');
         return this.failed();
       }
@@ -148,7 +147,12 @@ export class Orchestrator {
       this.emit('rank', `Found ${searchResult.ranked.length} sources`, searchResult.ranked.length);
 
       // --- Stage 2: crawl ---
-      const urls = searchResult.ranked.slice(0, 5).map((r) => r.url);
+      const crawlLimit = Math.max(1, Math.min(20, searchResult.maxCrawlPages || 5));
+      const contextLimit = Math.max(
+        1,
+        Math.min(crawlLimit, searchResult.maxContextSources || crawlLimit),
+      );
+      const urls = searchResult.ranked.slice(0, crawlLimit).map((r) => r.url);
       if (urls.length === 0) {
         this.fail('No URLs to crawl after ranking');
         return this.failed();
@@ -204,7 +208,7 @@ export class Orchestrator {
         });
       }
       // Drop sources that didn't crawl.
-      const validUrls = crawlResult.pages.map((p) => p.url);
+      const validUrls = crawlResult.pages.slice(0, contextLimit).map((p) => p.url);
       const ranked = validUrls
         .map((u) => rankedByUrl.get(u))
         .filter((r): r is RankedResult => Boolean(r));
@@ -225,6 +229,8 @@ export class Orchestrator {
           title: page.title,
           content,
           relevanceScore: r.finalScore ?? 0,
+          publishedDate: r.publishedDate,
+          sourceType: sourceCategory(page.url),
           index: i + 1,
         };
       });
@@ -240,6 +246,9 @@ export class Orchestrator {
           title: s.title,
           content: s.content,
           relevanceScore: s.relevanceScore,
+          domain: new URL(s.url).hostname,
+          publishedDate: s.publishedDate,
+          sourceType: s.sourceType,
         })),
         totalSources: sources.length,
         contextLength: contextString.length,
@@ -265,6 +274,7 @@ export class Orchestrator {
         model: opts.model,
         temperature: opts.temperature,
         maxTokens: opts.maxTokens,
+        mode: opts.mode,
         stream: true,
       });
       const answerId = answerJob.id ?? '';
@@ -274,11 +284,7 @@ export class Orchestrator {
       // route change or hard reload. Best-effort — the original POST
       // is unaffected by a failed SET.
       if (opts.conversationId && opts.messageId && answerId) {
-        await streamSessionRegistry.register(
-          opts.conversationId,
-          opts.messageId,
-          answerId,
-        );
+        await streamSessionRegistry.register(opts.conversationId, opts.messageId, answerId);
       }
 
       // Subscribe to the answer worker's stream channel.
@@ -329,11 +335,7 @@ export class Orchestrator {
     }
   }
 
-  private emit(
-    stage: PipelineStage,
-    message: string,
-    count?: number,
-  ): void {
+  private emit(stage: PipelineStage, message: string, count?: number): void {
     const chunk: StreamChunkProgress = {
       type: 'progress',
       stage,
@@ -389,8 +391,7 @@ export class Orchestrator {
         }) => {
           if (jid !== jobId) return;
           try {
-            const parsed =
-              typeof returnvalue === 'string' ? JSON.parse(returnvalue) : returnvalue;
+            const parsed = typeof returnvalue === 'string' ? JSON.parse(returnvalue) : returnvalue;
             finishIf((parsed as T) ?? null);
           } catch {
             finishIf(null);
@@ -428,7 +429,10 @@ export class Orchestrator {
             }
             // else: still running — listeners will fire.
           } catch (err) {
-            logger.warn({ queueName, jobId, err: String(err) }, 'awaitJob: initial state read failed');
+            logger.warn(
+              { queueName, jobId, err: String(err) },
+              'awaitJob: initial state read failed',
+            );
             // Don't settle here — listeners may still fire.
           }
         })();
@@ -440,11 +444,14 @@ export class Orchestrator {
             finishIf(null);
           }
         }, 250);
-        const hardTimeout = setTimeout(() => {
-          clearInterval(cancelTimer);
-          logger.warn({ queueName, jobId }, 'awaitJob: 5-min hard timeout');
-          finishIf(null);
-        }, 5 * 60 * 1000);
+        const hardTimeout = setTimeout(
+          () => {
+            clearInterval(cancelTimer);
+            logger.warn({ queueName, jobId }, 'awaitJob: 5-min hard timeout');
+            finishIf(null);
+          },
+          5 * 60 * 1000,
+        );
         // When settled, clear the cleanup timers.
         const originalFinish = finishIf;
         // (Can't easily wrap finishIf since we use it via closure above.
@@ -525,14 +532,7 @@ function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-const STAGE_ORDER: PipelineStage[] = [
-  'search',
-  'rank',
-  'crawl',
-  'context',
-  'answer',
-  'citation',
-];
+const STAGE_ORDER: PipelineStage[] = ['search', 'rank', 'crawl', 'context', 'answer', 'citation'];
 function stageRatio(stage: PipelineStage): number {
   const idx = STAGE_ORDER.indexOf(stage);
   if (idx < 0) return 0;

@@ -35,6 +35,8 @@ export type {
 } from './search.types.js';
 
 export { DEFAULT_PIPELINE_CONFIG } from './search.types.js';
+export { SearchMode, MODE_PRESETS } from './search.types.js';
+export { filterSearchResults } from './search-filtering.js';
 
 // Prompt builders
 export * from './prompts/index.js';
