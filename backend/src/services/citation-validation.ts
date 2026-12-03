@@ -162,6 +162,51 @@ export function findSupportingEvidence(sourceContent: string, claim: string): Ev
   };
 }
 
+/**
+ * Produce displayable prose only after every factual sentence has at least one
+ * citation marker whose indexed source passes the conservative lexical check.
+ * This is a fail-closed lexical filter, not a semantic entailment guarantee.
+ */
+export function filterUnsupportedClaims(answer: string, sources: CitationSourceInput[]): string {
+  const parts = answer.match(/[^.!?\n]+(?:[.!?]+(?:\s*\[\d+\])*)?|\n+/g) ?? [];
+  let removedClaims = 0;
+
+  const filtered = parts
+    .map((part) => {
+      if (/^\n+$/.test(part) || !isSubstantiveClaim(part)) return part;
+
+      const markers = [...part.matchAll(/\[(\d+)\]/g)];
+      const supportedMarkers = markers
+        .map((match) => match[1] ?? '')
+        .filter((number) => {
+          const source = sources[Number(number) - 1];
+          return Boolean(
+            source &&
+            findSupportingEvidence(source.content, part.replace(/\s*\[\d+\]/g, '')).supported,
+          );
+        });
+
+      if (supportedMarkers.length === 0) {
+        removedClaims += 1;
+        return '';
+      }
+
+      const supported = new Set(supportedMarkers);
+      return part.replace(/\[(\d+)\]/g, (marker, number: string) =>
+        supported.has(number) ? marker : '',
+      );
+    })
+    .join('')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  if (removedClaims === 0) return filtered;
+  const notice =
+    'Some generated factual statements were omitted because the available source evidence could not be verified.';
+  return filtered ? `${filtered}\n\n${notice}` : notice;
+}
+
 /** Parse numbered markers and retain only claims with a conservative evidence match. */
 export function analyzeCitations(
   answer: string,

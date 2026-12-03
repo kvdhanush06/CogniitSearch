@@ -5,6 +5,7 @@ import { Redis } from 'ioredis';
 import { env } from '../config/env.js';
 import { groqChatClient } from '../integrations/groq/groq.chat.js';
 import { citationService } from '../services/citation.service.js';
+import { filterUnsupportedClaims } from '../services/citation-validation.js';
 import { followUpsService } from '../services/followups.service.js';
 import { buildAnswerMessages } from '../services/prompts/answer.prompt.js';
 import type { AnswerJobData, AnswerJobResult } from '../jobs/index.js';
@@ -62,7 +63,7 @@ export class AnswerWorker {
         const jobId = job.id ?? 'unknown';
 
         logger.info(
-          { jobId, correlationId, query, model, attempt: job.attemptsMade },
+          { jobId, correlationId, queryLength: query.length, model, attempt: job.attemptsMade },
           'Answer job started',
         );
 
@@ -84,14 +85,21 @@ export class AnswerWorker {
             const delta = groqChunk.choices?.[0]?.delta?.content;
             if (delta) {
               fullAnswer += delta;
-              await emit(jobId, { type: 'content', content: delta });
             }
           }
 
+          const validatedAnswer = filterUnsupportedClaims(fullAnswer, context.sources);
+          for (let offset = 0; offset < validatedAnswer.length; offset += 128) {
+            await emit(jobId, {
+              type: 'content',
+              content: validatedAnswer.slice(offset, offset + 128),
+            });
+          }
+
           // Citations + follow-ups.
-          const citations = citationService.extractCitations(fullAnswer, context);
+          const citations = citationService.extractCitations(validatedAnswer, context);
           const sources = citationService.buildSourceAttribution(context, citations);
-          const fu = await followUpsService.generate(query, fullAnswer, context);
+          const fu = await followUpsService.generate(query, validatedAnswer, context);
           if (fu.questions.length > 0) {
             await emit(jobId, { type: 'follow_ups', questions: fu.questions });
           }
@@ -112,7 +120,7 @@ export class AnswerWorker {
           });
 
           const result: AnswerJobResult = {
-            answer: fullAnswer,
+            answer: validatedAnswer,
             model: model ?? env.GROQ_MODEL,
             usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
             finishReason: 'stop',
@@ -126,7 +134,7 @@ export class AnswerWorker {
             correlationId,
           };
           logger.info(
-            { jobId, correlationId, length: fullAnswer.length, sources: sources.length },
+            { jobId, correlationId, length: validatedAnswer.length, sources: sources.length },
             'Answer job completed',
           );
           return result;
