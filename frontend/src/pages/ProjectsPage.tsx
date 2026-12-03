@@ -658,6 +658,21 @@ function ProjectReportList({
   reports: ResearchProjectDetail['reports'];
   projectName: string;
 }) {
+  const [printReportId, setPrintReportId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!printReportId) return;
+    document.body.dataset.printReport = 'true';
+    const clearPrintTarget = () => setPrintReportId(null);
+    window.addEventListener('afterprint', clearPrintTarget, { once: true });
+    const timer = window.setTimeout(() => window.print(), 0);
+    return () => {
+      delete document.body.dataset.printReport;
+      window.clearTimeout(timer);
+      window.removeEventListener('afterprint', clearPrintTarget);
+    };
+  }, [printReportId]);
+
   if (reports.length === 0)
     return <p className="text-sm text-muted-foreground">No reports generated yet.</p>;
 
@@ -695,7 +710,11 @@ function ProjectReportList({
   return (
     <ul className="space-y-4">
       {reports.map((report) => (
-        <li key={report.id} className="rounded-md border p-4">
+        <li
+          key={report.id}
+          data-report-print-target={printReportId === report.id ? 'true' : undefined}
+          className="rounded-md border p-4"
+        >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h3 className="font-semibold">{report.title}</h3>
@@ -703,7 +722,10 @@ function ProjectReportList({
                 Saved {new Date(report.created_at).toLocaleString()}
               </p>
             </div>
-            <div className="flex gap-2">
+            <div className="report-export-controls flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => setPrintReportId(report.id)}>
+                Print / PDF
+              </Button>
               <Button variant="outline" size="sm" onClick={() => download(report, 'md')}>
                 Markdown
               </Button>
