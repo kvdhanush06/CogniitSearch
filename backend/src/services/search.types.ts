@@ -43,6 +43,8 @@ export interface CrawledPage {
 // Context builder output for LLM
 export interface BuiltContext {
   query: string;
+  /** UTC timestamp when this bounded extracted context was assembled. */
+  retrievedAt?: string;
   sources: Array<{
     url: string;
     title: string;

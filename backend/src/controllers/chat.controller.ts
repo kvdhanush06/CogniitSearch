@@ -7,6 +7,8 @@ import { searchService } from '../services/search.service.js';
 import { answerService } from '../services/answer.service.js';
 import { Orchestrator } from '../services/orchestrator.service.js';
 import { followUpsService } from '../services/followups.service.js';
+import { citationService } from '../services/citation.service.js';
+import { messageProvenanceRepository } from '../repositories/message-provenance.repository.js';
 import { titleService } from '../services/title.service.js';
 import {
   conversationRepository,
@@ -15,6 +17,7 @@ import {
 } from '../repositories/index.js';
 import type { ChatRequest } from '../controllers/validators/index.js';
 import type { SearchMode, SearchPipelineConfig } from '../services/search.types.js';
+import type { Source } from '../repositories/message.repository.js';
 
 export async function chat(req: Request, res: Response): Promise<void> {
   try {
@@ -228,13 +231,28 @@ async function runAsyncPipeline(opts: {
   const orchestrator = new Orchestrator(writeAndCapture, async (result) => {
     if (!convId || !result.ok) return;
     try {
-      await messageRepository.createForUser(userId, {
+      const sources = result.sources ?? [];
+      const context = {
+        query,
+        retrievedAt: result.retrievedAt,
+        sources,
+        totalSources: sources.length,
+        contextLength: sources.reduce((total, source) => total + source.content.length, 0),
+        metadata: { searchDuration: 0, crawlDuration: 0, rankingDuration: 0, totalDuration: 0 },
+      };
+      const assistantMessage = await messageRepository.createForUser(userId, {
         conversation_id: convId,
         role: 'assistant',
         content: streamedAnswer,
-        sources: (result.sources ?? []).map((s) => ({ url: s.url, title: s.title, snippet: '' })),
+        sources: citationService
+          .buildSourceAttribution(
+            context,
+            citationService.extractCitations(streamedAnswer, context),
+          )
+          .map((source) => ({ ...source, snippet: source.evidence })),
         model: env.GROQ_MODEL,
       });
+      await persistProvenanceSafely(userId, assistantMessage.id, assistantMessage.sources ?? []);
     } catch (err) {
       logger.warn({ err }, 'Failed to persist assistant message');
     }
@@ -355,7 +373,7 @@ async function runSyncPipeline(opts: {
 
     if (convId) {
       try {
-        await messageRepository.createForUser(userId, {
+        const assistantMessage = await messageRepository.createForUser(userId, {
           conversation_id: convId,
           role: 'user',
           content: query,
@@ -364,13 +382,15 @@ async function runSyncPipeline(opts: {
           conversation_id: convId,
           role: 'assistant',
           content: fullAnswer,
-          sources: pipeline.context.sources.map((s) => ({
-            url: s.url,
-            title: s.title,
-            snippet: '',
-          })),
+          sources: citationService
+            .buildSourceAttribution(
+              pipeline.context,
+              citationService.extractCitations(fullAnswer, pipeline.context),
+            )
+            .map((source) => ({ ...source, snippet: source.evidence })),
           model: env.GROQ_MODEL,
         });
+        await persistProvenanceSafely(userId, assistantMessage.id, assistantMessage.sources ?? []);
       } catch (err) {
         logger.warn({ err }, 'Persist messages failed in sync path');
       }
@@ -381,6 +401,18 @@ async function runSyncPipeline(opts: {
     logger.error({ err }, 'Sync streaming failed');
     write({ type: 'error', error: 'Stream failed' });
     res.end();
+  }
+}
+
+async function persistProvenanceSafely(
+  userId: string,
+  messageId: string,
+  sources: Source[],
+): Promise<void> {
+  try {
+    await messageProvenanceRepository.persistForMessage(userId, messageId, sources);
+  } catch (err) {
+    logger.warn({ err, messageId }, 'Failed to persist normalized citation provenance');
   }
 }
 

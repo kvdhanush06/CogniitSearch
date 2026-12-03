@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { logger } from '../config/logger.js';
 import type { BuiltContext } from './search.types.js';
 import { analyzeCitations } from './citation-validation.js';
@@ -139,6 +140,14 @@ export interface Citation {
   sourceType: SourceType; // primary, secondary, or tertiary
   claims: string[]; // Claims supported by this source
   evidence: string; // Key evidence excerpt from source
+  evidenceStartOffset: number | null; // Character offset within bounded extracted context
+  evidenceEndOffset: number | null;
+  claimEvidence: Array<{
+    claim: string;
+    evidence: string;
+    startOffset: number;
+    endOffset: number;
+  }>;
 }
 
 /** Analysis of citations in an answer */
@@ -156,14 +165,29 @@ export interface CitationAnalysis {
 /** Attribution summary for UI display */
 export interface SourceAttribution {
   url: string;
+  canonicalUrl?: string;
+  retrievedAt: string;
   title: string;
   domain: string;
   relevanceScore: number;
   citationCount: number;
   claims: string[];
   sourceType: SourceType;
+  sourceKind: 'paper' | 'news' | 'docs' | 'web';
+  publishedDate?: string;
   qualityScore: number;
   evidence: string;
+  evidenceStartOffset: number | null;
+  evidenceEndOffset: number | null;
+  sourceContentHash: string;
+  sourceContentLength: number;
+  extractorVersion: 'bounded-context-v1';
+  claimEvidence: Array<{
+    claim: string;
+    evidence: string;
+    startOffset: number;
+    endOffset: number;
+  }>;
   'why this source?': string; // Explanation of why this source was selected
 }
 
@@ -308,28 +332,33 @@ export class CitationService {
 
       attributions.push({
         url: source.url,
+        retrievedAt: context.retrievedAt ?? new Date().toISOString(),
         title: source.title,
         domain: source.url.replace(/^https?:\/\//, '').split('/')[0],
         relevanceScore: source.relevanceScore,
         citationCount: citation ? 1 : 0,
         claims: citation?.claims ?? [],
         sourceType,
+        sourceKind:
+          source.sourceType === 'paper' ||
+          source.sourceType === 'news' ||
+          source.sourceType === 'docs'
+            ? source.sourceType
+            : 'web',
+        ...(source.publishedDate ? { publishedDate: source.publishedDate } : {}),
         qualityScore,
         evidence,
+        evidenceStartOffset: citation?.evidenceStartOffset ?? null,
+        evidenceEndOffset: citation?.evidenceEndOffset ?? null,
+        sourceContentHash: createHash('sha256').update(source.content, 'utf8').digest('hex'),
+        sourceContentLength: source.content.length,
+        extractorVersion: 'bounded-context-v1',
+        claimEvidence: citation?.claimEvidence ?? [],
         'why this source?': whyThisSource,
       });
     }
 
-    // Sort by citation count, then quality score, then relevance
-    attributions.sort((a, b) => {
-      if (b.citationCount !== a.citationCount) {
-        return b.citationCount - a.citationCount;
-      }
-      if (b.qualityScore !== a.qualityScore) {
-        return b.qualityScore - a.qualityScore;
-      }
-      return b.relevanceScore - a.relevanceScore;
-    });
+    // Preserve retrieval order: inline [N] markers index directly into this array.
 
     // Attach type counts to analysis for reporting
     citationAnalysis.sourceTypeCounts = sourceTypeCounts;
@@ -438,6 +467,8 @@ export class CitationService {
           citation.evidence.length > primaryCitation.evidence.length
         ) {
           primaryCitation.evidence = citation.evidence;
+          primaryCitation.evidenceStartOffset = citation.evidenceStartOffset;
+          primaryCitation.evidenceEndOffset = citation.evidenceEndOffset;
         }
       }
 
@@ -449,6 +480,19 @@ export class CitationService {
         sourceType: primaryCitation.sourceType,
         claims: Array.from(allClaimSets),
         evidence: primaryCitation.evidence,
+        evidenceStartOffset: primaryCitation.evidenceStartOffset,
+        evidenceEndOffset: primaryCitation.evidenceEndOffset,
+        claimEvidence: citations
+          .flatMap((citation) => citation.claimEvidence)
+          .filter(
+            (match, index, all) =>
+              all.findIndex(
+                (candidate) =>
+                  candidate.claim === match.claim &&
+                  candidate.startOffset === match.startOffset &&
+                  candidate.endOffset === match.endOffset,
+              ) === index,
+          ),
       });
 
       mergedSourceQualityScores[sourceUrl] = calculateSourceQuality({

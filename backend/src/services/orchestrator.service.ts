@@ -241,6 +241,7 @@ export class Orchestrator {
 
       const builtContext: BuiltContext = {
         query: opts.query,
+        retrievedAt: new Date().toISOString(),
         sources: sources.map((s) => ({
           url: s.url,
           title: s.title,
@@ -319,6 +320,7 @@ export class Orchestrator {
         rankedCount: searchResult.ranked.length,
         crawledCount: crawlResult.totalPages,
         sources: builtContext.sources,
+        retrievedAt: builtContext.retrievedAt,
         correlationId,
         durationMs: Date.now() - startedAt,
       };
@@ -523,6 +525,7 @@ export interface OrchestratorResult {
   rankedCount?: number;
   crawledCount?: number;
   sources?: BuiltContext['sources'];
+  retrievedAt?: string;
   correlationId?: string;
   durationMs: number;
   error?: string;

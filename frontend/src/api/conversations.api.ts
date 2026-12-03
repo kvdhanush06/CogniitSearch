@@ -1,4 +1,5 @@
 import { apiClient } from './client.js';
+import type { SourceAttribution } from './chat.api.js';
 
 export interface ConversationListItem {
   id: string;
@@ -28,7 +29,7 @@ export interface ConversationMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
-  sources?: Array<{ url: string; title: string; snippet?: string }> | null;
+  sources?: SourceAttribution[] | Array<{ url: string; title: string; snippet?: string }> | null;
   model?: string | null;
   createdAt: string;
 }

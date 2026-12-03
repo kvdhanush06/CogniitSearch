@@ -84,6 +84,7 @@ export class SearchService {
     };
     const context: BuiltContext = {
       query,
+      retrievedAt: new Date().toISOString(),
       sources: contextSources,
       totalSources: contextSources.length,
       contextLength: contextSources.reduce((total, source) => total + source.content.length, 0),
@@ -382,6 +383,7 @@ export class SearchService {
 
     const builtContext: BuiltContext = {
       query,
+      retrievedAt: new Date().toISOString(),
       sources,
       totalSources: sources.length,
       contextLength: context.length,
