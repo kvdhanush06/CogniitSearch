@@ -13,6 +13,7 @@ import type {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { buildRisReferences, sourceCollectionFilename } from '@/lib/source-reference-export';
 
 export function CollectionsPage() {
   const [collections, setCollections] = useState<SourceCollection[]>([]);
@@ -167,6 +168,19 @@ export function CollectionsPage() {
       await refresh(selected.id);
       setMessage('Saved project source copied to this collection.');
     });
+  }
+
+  function exportReferences(): void {
+    if (!selected || items.length === 0) return;
+    const file = new Blob([buildRisReferences(selected.name, items)], {
+      type: 'application/x-research-info-systems;charset=utf-8',
+    });
+    const url = URL.createObjectURL(file);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = sourceCollectionFilename(selected.name);
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
   return (
@@ -471,8 +485,16 @@ export function CollectionsPage() {
                 </CardContent>
               </Card>
               <Card>
-                <CardHeader>
+                <CardHeader className="flex flex-row items-center justify-between gap-3">
                   <CardTitle>Saved sources ({items.length})</CardTitle>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={items.length === 0}
+                    onClick={exportReferences}
+                  >
+                    Export RIS
+                  </Button>
                 </CardHeader>
                 <CardContent>
                   {items.length === 0 ? (
