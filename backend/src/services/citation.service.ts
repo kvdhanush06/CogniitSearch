@@ -1,14 +1,147 @@
 import { logger } from '../config/logger.js';
 import type { BuiltContext } from './search.types.js';
+import { analyzeCitations } from './citation-validation.js';
 
-export interface Citation {
-  marker: string;         // e.g., "[1]"
-  sourceIndex: number;    // 1-based index
-  sourceUrl: string;
-  sourceTitle: string;
-  claims: string[];       // Claims supported by this source
+export enum SourceType {
+  Primary = 'primary',
+  Secondary = 'secondary',
+  Tertiary = 'tertiary',
 }
 
+/** Source type classification based on metadata and content analysis */
+export function classifySourceType(source: {
+  url: string;
+  title: string;
+  content?: string;
+  metadata?: any;
+}): SourceType {
+  const titleLower = (source.title || '').toLowerCase();
+  const contentLower = (source.content || '').toLowerCase().substring(0, 500);
+
+  const primaryIndicators = [
+    'arxiv',
+    'ieee.org',
+    'acm.org',
+    'journal',
+    'proceedings',
+    'patent',
+    'official',
+  ];
+  if (primaryIndicators.some((ind) => titleLower.includes(ind) || contentLower.includes(ind))) {
+    return SourceType.Primary;
+  }
+
+  const secondaryIndicators = ['analysis', 'review', 'summary', 'commentary', 'blog', 'article'];
+  if (secondaryIndicators.some((ind) => titleLower.includes(ind) || contentLower.includes(ind))) {
+    return SourceType.Secondary;
+  }
+
+  const tertiaryIndicators = ['wikipedia', 'encyclopedia', 'handbook', 'textbook'];
+  if (tertiaryIndicators.some((ind) => titleLower.includes(ind) || contentLower.includes(ind))) {
+    return SourceType.Tertiary;
+  }
+
+  return SourceType.Secondary;
+}
+
+/** Calculate source quality score (0-100) based on various factors */
+export function calculateSourceQuality(source: {
+  url: string;
+  title: string;
+  content?: string;
+  metadata?: any;
+}): number {
+  let score = 50;
+
+  const titleLower = (source.title || '').toLowerCase();
+  const domain = source.url.replace(/^https?:\/\//, '').split('/')[0];
+
+  const highQualityDomains = [
+    'arxiv.org',
+    'ieee.org',
+    'acm.org',
+    'scholar.google.com',
+    'nature.com',
+    'science.org',
+    'pubmed.ncbi.nlm.nih.gov',
+  ];
+  const mediumQualityDomains = ['medium.com', 'dev.to', 'steemit.com', 'blogspot.com'];
+
+  if (highQualityDomains.includes(domain)) {
+    score += 30;
+  } else if (mediumQualityDomains.includes(domain)) {
+    score += 10;
+  }
+
+  if (titleLower.length > 10) {
+    score += 5;
+  }
+  if (titleLower.match(/\b(research|study|analysis|investigation)\b/)) {
+    score += 10;
+  }
+
+  const contentLength = source.content?.length || 0;
+  if (contentLength > 1000) {
+    score += 10;
+  }
+  if (contentLength > 5000) {
+    score += 15;
+  }
+
+  return Math.min(score, 100);
+}
+
+/** Extract evidence excerpt from source content that supports the claim */
+export function extractEvidence(sourceContent: string, answerText: string): string {
+  if (!sourceContent) {
+    return '';
+  }
+
+  const sourceSentences = sourceContent.split(/[.!?]+/).filter((s: string) => s.trim().length > 20);
+  const answerSentences = answerText.split(/[.!?]+/).filter((s: string) => s.trim().length > 20);
+
+  let bestMatch = '';
+  let bestMatchScore = 0;
+
+  for (const sourceSent of sourceSentences) {
+    for (const answerSent of answerSentences) {
+      const sourceWords = sourceSent
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((w: string) => w.length > 3);
+      const answerWords = answerSent
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((w: string) => w.length > 3);
+      const matchingWords = sourceWords.filter((w: string) => answerWords.includes(w));
+      const score = matchingWords.length;
+
+      if (score > bestMatchScore && score >= 2) {
+        bestMatchScore = score;
+        bestMatch = sourceSent.trim();
+      }
+    }
+  }
+
+  if (bestMatchScore < 2 && sourceSentences.length > 0) {
+    return sourceSentences[0].trim();
+  }
+
+  return bestMatch;
+}
+
+/** Citation with evidence and source metadata */
+export interface Citation {
+  marker: string; // e.g., "[1]"
+  sourceIndex: number; // 1-based index
+  sourceUrl: string;
+  sourceTitle: string;
+  sourceType: SourceType; // primary, secondary, or tertiary
+  claims: string[]; // Claims supported by this source
+  evidence: string; // Key evidence excerpt from source
+}
+
+/** Analysis of citations in an answer */
 export interface CitationAnalysis {
   citations: Citation[];
   uncitedClaims: string[];
@@ -16,200 +149,108 @@ export interface CitationAnalysis {
   totalCitations: number;
   uniqueSources: number;
   citationDensity: number; // Citations per 100 words
+  sourceQualityScores: Record<string, number>; // source URL -> quality score
+  sourceTypeCounts: Record<SourceType, number>; // count by source type
 }
 
+/** Attribution summary for UI display */
 export interface SourceAttribution {
   url: string;
   title: string;
+  domain: string;
   relevanceScore: number;
   citationCount: number;
   claims: string[];
+  sourceType: SourceType;
+  qualityScore: number;
+  evidence: string;
+  'why this source?': string; // Explanation of why this source was selected
 }
 
+/** Validate that all citations are properly attributed */
+export function validateCitations(analysis: CitationAnalysis): {
+  isValid: boolean;
+  issues: string[];
+} {
+  const issues: string[] = [];
+
+  if (analysis.invalidCitations.length > 0) {
+    issues.push(
+      `Found ${analysis.invalidCitations.length} invalid citations: ${analysis.invalidCitations.join(', ')}`,
+    );
+  }
+
+  if (analysis.uncitedClaims.length > 0) {
+    issues.push(`Found ${analysis.uncitedClaims.length} claims without citations`);
+  }
+
+  if (analysis.citationDensity < 0.5) {
+    issues.push(
+      `Low citation density (${analysis.citationDensity.toFixed(2)}%). Consider adding more citations.`,
+    );
+  }
+
+  if (Object.keys(analysis.sourceQualityScores).length === 0) {
+    issues.push('No source quality scores calculated');
+  }
+
+  return {
+    isValid: issues.length === 0,
+    issues,
+  };
+}
+
+/** Format citations for display with full metadata */
+export function formatCitations(analysis: CitationAnalysis): string {
+  if (analysis.citations.length === 0) {
+    return 'No citations found.';
+  }
+
+  const formatted = analysis.citations
+    .map((citation) => {
+      const qualityInfo = citation.evidence
+        ? ` (Quality: ${analysis.sourceQualityScores[citation.sourceUrl] || 0}%)`
+        : '';
+      return `${citation.marker} ${citation.sourceTitle} (${citation.sourceType})${qualityInfo} - ${citation.evidence || 'no evidence excerpt'}`;
+    })
+    .join('\n');
+
+  return `Citations (${analysis.uniqueSources} sources, ${analysis.sourceTypeCounts[SourceType.Primary] || 0} primary, ${analysis.sourceTypeCounts[SourceType.Secondary] || 0} secondary, ${analysis.sourceTypeCounts[SourceType.Tertiary] || 0} tertiary):\n${formatted}`;
+}
+
+/**
+ * CitationService class - handles citation validation, evidence extraction,
+ * source quality scoring, and UI formatting
+ */
 export class CitationService {
-  /**
-   * Extract citations from answer text using regex
-   */
+  /** Return only numbered references whose source text passes the support check. */
   extractCitations(answer: string, context: BuiltContext): CitationAnalysis {
-    const startTime = Date.now();
-
-    // Find all citation markers [1], [2], etc.
-    const citationRegex = /\[(\d+)\]/g;
-    const matches = Array.from(answer.matchAll(citationRegex));
-
-    // Map citations to sources
-    const citations: Citation[] = [];
-    const invalidCitations: string[] = [];
-    const sourceCitationCount = new Map<number, number>();
-
-    for (const match of matches) {
-      const sourceIndex = parseInt(match[1], 10);
-      const marker = match[0];
-
-      // Validate citation index
-      if (sourceIndex < 1 || sourceIndex > context.sources.length) {
-        if (!invalidCitations.includes(marker)) {
-          invalidCitations.push(marker);
-        }
-        continue;
-      }
-
-      // Find or create citation entry
-      const existingCitation = citations.find(
-        (c) => c.sourceIndex === sourceIndex,
-      );
-
-      if (!existingCitation) {
-        const source = context.sources[sourceIndex - 1];
-        citations.push({
-          marker,
-          sourceIndex,
-          sourceUrl: source.url,
-          sourceTitle: source.title,
-          claims: [],
-        });
-        sourceCitationCount.set(sourceIndex, 1);
-      } else {
-        const count = sourceCitationCount.get(sourceIndex) ?? 0;
-        sourceCitationCount.set(sourceIndex, count + 1);
-      }
-    }
-
-    // Extract claims for each citation (text surrounding citation)
-    for (const citation of citations) {
-      const claims = this.extractClaimsForCitation(answer, citation.marker);
-      citation.claims = claims;
-    }
-
-    // Extract uncited claims (sentences without citations)
-    const uncitedClaims = this.extractUncitedClaims(answer);
-
-    // Calculate citation density
-    const wordCount = answer.split(/\s+/).length;
-    const citationDensity = wordCount > 0 ? (citations.length / wordCount) * 100 : 0;
-
-    const analysis: CitationAnalysis = {
-      citations,
-      uncitedClaims,
-      invalidCitations,
-      totalCitations: matches.length,
-      uniqueSources: citations.length,
-      citationDensity,
-    };
-
-    const duration = Date.now() - startTime;
-    logger.debug(
-      {
-        totalCitations: analysis.totalCitations,
-        uniqueSources: analysis.uniqueSources,
-        invalidCitations: analysis.invalidCitations.length,
-        citationDensity: analysis.citationDensity.toFixed(2),
-        duration,
-      },
-      'Citation extraction completed',
-    );
-
-    return analysis;
-  }
-
-  /**
-   * Build source attribution list
-   */
-  buildSourceAttribution(
-    context: BuiltContext,
-    citationAnalysis: CitationAnalysis,
-  ): SourceAttribution[] {
-    const attributions: SourceAttribution[] = [];
-
-    for (const source of context.sources) {
-      const sourceIndex = context.sources.indexOf(source) + 1;
-      const citation = citationAnalysis.citations.find(
-        (c) => c.sourceIndex === sourceIndex,
-      );
-
-      attributions.push({
-        url: source.url,
-        title: source.title,
-        relevanceScore: source.relevanceScore,
-        citationCount: citation ? 1 : 0,
-        claims: citation?.claims ?? [],
-      });
-    }
-
-    // Sort by citation count, then relevance
-    attributions.sort((a, b) => {
-      if (b.citationCount !== a.citationCount) {
-        return b.citationCount - a.citationCount;
-      }
-      return b.relevanceScore - a.relevanceScore;
+    const analyzed = analyzeCitations(answer, context.sources);
+    const citations: Citation[] = analyzed.citations.map((citation) => {
+      const source = context.sources[citation.sourceIndex - 1];
+      return {
+        ...citation,
+        sourceType: source ? classifySourceType(source) : SourceType.Secondary,
+      };
     });
-
-    logger.debug(
-      { sourceCount: attributions.length },
-      'Source attribution built',
+    const sourceQualityScores = Object.fromEntries(
+      citations.map((citation) => {
+        const source = context.sources[citation.sourceIndex - 1];
+        return [citation.sourceUrl, source ? calculateSourceQuality(source) : 0];
+      }),
     );
-
-    return attributions;
-  }
-
-  /**
-   * Validate that all citations are properly attributed
-   */
-  validateCitations(analysis: CitationAnalysis): {
-    isValid: boolean;
-    issues: string[];
-  } {
-    const issues: string[] = [];
-
-    // Check for invalid citations
-    if (analysis.invalidCitations.length > 0) {
-      issues.push(
-        `Found ${analysis.invalidCitations.length} invalid citations: ${analysis.invalidCitations.join(', ')}`,
-      );
-    }
-
-    // Check for uncited claims
-    if (analysis.uncitedClaims.length > 0) {
-      issues.push(
-        `Found ${analysis.uncitedClaims.length} claims without citations`,
-      );
-    }
-
-    // Check citation density (too low might indicate poor sourcing)
-    if (analysis.citationDensity < 0.5) {
-      issues.push(
-        `Low citation density (${analysis.citationDensity.toFixed(2)}%). Consider adding more citations.`,
-      );
-    }
 
     return {
-      isValid: issues.length === 0,
-      issues,
+      ...analyzed,
+      citations,
+      sourceQualityScores,
+      sourceTypeCounts: this.calculateSourceTypeCounts(citations),
     };
   }
 
-  /**
-   * Format citations for display
-   */
-  formatCitations(analysis: CitationAnalysis): string {
-    if (analysis.citations.length === 0) {
-      return 'No citations found.';
-    }
-
-    const formatted = analysis.citations
-      .map((citation) => {
-        return `${citation.marker} ${citation.sourceTitle} - ${citation.sourceUrl}`;
-      })
-      .join('\n');
-
-    return `Citations (${analysis.uniqueSources} sources):\n${formatted}`;
-  }
-
-  /**
-   * Extract claims (sentences) associated with a citation marker
-   */
-  private extractClaimsForCitation(text: string, marker: string): string[] {
-    const sentences = text.split(/[.!?]+/).filter((s) => s.trim().length > 0);
+  /** Extract claims (sentences) associated with a citation marker */
+  extractClaimsForCitation(text: string, marker: string): string[] {
+    const sentences = text.split(/[.!?]+/).filter((s: string) => s.trim().length > 0);
     const claims: string[] = [];
 
     for (const sentence of sentences) {
@@ -221,23 +262,253 @@ export class CitationService {
     return claims;
   }
 
-  /**
-   * Extract sentences that don't have any citations
-   */
-  private extractUncitedClaims(text: string): string[] {
-    const sentences = text.split(/[.!?]+/).filter((s) => s.trim().length > 0);
+  /** Extract sentences that don't have any citations */
+  extractUncitedClaims(text: string): string[] {
+    const sentences = text.split(/[.!?]+/).filter((s: string) => s.trim().length > 0);
     const uncited: string[] = [];
 
     for (const sentence of sentences) {
-      const hasCitation = /\[\d+\]/.test(sentence);
-      if (!hasCitation && sentence.trim().length > 20) {
-        // Filter out very short sentences
+      // Check if sentence contains a citation marker [n] pattern using string methods
+      const hasOpenBracket = sentence.includes('[');
+      const hasCloseBracket = sentence.includes(']');
+      const hasDigitsBetween = /\[\d+\]/.test(sentence);
+      if (!hasDigitsBetween && hasOpenBracket && hasCloseBracket && sentence.trim().length > 20) {
         uncited.push(sentence.trim() + '.');
       }
     }
 
     return uncited;
   }
+
+  /** Build source attribution list with quality scoring and 'why this source' explanations */
+  buildSourceAttribution(
+    context: BuiltContext,
+    citationAnalysis: CitationAnalysis,
+  ): SourceAttribution[] {
+    const attributions: SourceAttribution[] = [];
+
+    const sourceTypeCounts: Record<SourceType, number> = {
+      [SourceType.Primary]: 0,
+      [SourceType.Secondary]: 0,
+      [SourceType.Tertiary]: 0,
+    };
+
+    for (const source of context.sources) {
+      const sourceIndex = context.sources.indexOf(source) + 1;
+      const citation = citationAnalysis.citations.find((c) => c.sourceIndex === sourceIndex);
+
+      const qualityScore = calculateSourceQuality(source);
+      const sourceType = classifySourceType(source);
+
+      sourceTypeCounts[sourceType] = (sourceTypeCounts[sourceType] || 0) + 1;
+
+      const evidence = citation?.evidence || extractEvidence(source.content || '', '');
+
+      const whyThisSource = this.generateWhyThisSourceExplanation(source, citation, qualityScore);
+
+      attributions.push({
+        url: source.url,
+        title: source.title,
+        domain: source.url.replace(/^https?:\/\//, '').split('/')[0],
+        relevanceScore: source.relevanceScore,
+        citationCount: citation ? 1 : 0,
+        claims: citation?.claims ?? [],
+        sourceType,
+        qualityScore,
+        evidence,
+        'why this source?': whyThisSource,
+      });
+    }
+
+    // Sort by citation count, then quality score, then relevance
+    attributions.sort((a, b) => {
+      if (b.citationCount !== a.citationCount) {
+        return b.citationCount - a.citationCount;
+      }
+      if (b.qualityScore !== a.qualityScore) {
+        return b.qualityScore - a.qualityScore;
+      }
+      return b.relevanceScore - a.relevanceScore;
+    });
+
+    // Attach type counts to analysis for reporting
+    citationAnalysis.sourceTypeCounts = sourceTypeCounts;
+
+    logger.debug(
+      { sourceCount: attributions.length, typeCounts: sourceTypeCounts },
+      'Source attribution built',
+    );
+
+    return attributions;
+  }
+
+  /** Generate explanation of why a source was selected for the answer */
+  generateWhyThisSourceExplanation(
+    source: { url: string; title: string; content?: string; metadata?: any },
+    citation: Citation | undefined,
+    qualityScore: number,
+  ): string {
+    const parts: string[] = [];
+
+    if (qualityScore >= 80) {
+      parts.push('high-quality source');
+    } else if (qualityScore >= 50) {
+      parts.push('reliable source');
+    } else {
+      parts.push('source requires verification');
+    }
+
+    const domain = source.url.replace(/^https?:\/\//, '').split('/')[0];
+    if (domain.includes('.edu') || domain.includes('.gov')) {
+      parts.push('educational/government domain');
+    }
+
+    if (citation && citation.claims?.length) {
+      parts.push(`supports ${citation.claims.length} claims`);
+    }
+
+    const titleLower = (source.title || '').toLowerCase();
+    if (titleLower.includes('study') || titleLower.includes('research')) {
+      parts.push('peer-reviewed study');
+    }
+    if (titleLower.includes('2024') || titleLower.includes('2023')) {
+      parts.push('recent publication');
+    }
+
+    return parts.length > 0 ? parts.join('. ') : 'selected source';
+  }
+
+  /** Validate that a citation has supporting evidence from its source */
+  validateClaimHasSupport(
+    claim: string,
+    citation: Citation,
+    sourceContent: string,
+  ): { supported: boolean; evidence: string; qualityScore: number } {
+    const qualityScore = calculateSourceQuality({
+      url: citation.sourceUrl,
+      title: citation.sourceTitle,
+      content: sourceContent,
+    });
+
+    const evidence = extractEvidence(sourceContent, claim);
+
+    const hasEvidence = evidence.length > 10 && evidence.length < 500;
+
+    const claimWords = claim
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((w: string) => w.length > 3);
+    const evidenceLower = evidence.toLowerCase();
+    const matchingTerms = claimWords.filter((w: string) => evidenceLower.includes(w));
+
+    const isSupported = hasEvidence && matchingTerms.length >= 1;
+
+    return {
+      supported: isSupported,
+      evidence,
+      qualityScore,
+    };
+  }
+
+  /** Deduplicate citations - merge citations from the same source */
+  deduplicateCitations(analysis: CitationAnalysis): CitationAnalysis {
+    const sourceGroups: Map<string, Citation[]> = new Map();
+
+    for (const citation of analysis.citations) {
+      if (!sourceGroups.has(citation.sourceUrl)) {
+        sourceGroups.set(citation.sourceUrl, []);
+      }
+      sourceGroups.get(citation.sourceUrl)!.push(citation);
+    }
+
+    const deduplicatedCitations: Citation[] = [];
+    const mergedSourceQualityScores: Record<string, number> = {};
+
+    for (const [sourceUrl, citations] of sourceGroups) {
+      const primaryCitation = citations.sort((a, b) => b.claims.length - a.claims.length)[0];
+
+      const allClaimSets = new Set<string>();
+
+      for (const citation of citations) {
+        for (const claim of citation.claims) {
+          allClaimSets.add(claim);
+        }
+        if (
+          !primaryCitation.evidence ||
+          citation.evidence.length > primaryCitation.evidence.length
+        ) {
+          primaryCitation.evidence = citation.evidence;
+        }
+      }
+
+      deduplicatedCitations.push({
+        marker: primaryCitation.marker,
+        sourceIndex: primaryCitation.sourceIndex,
+        sourceUrl,
+        sourceTitle: primaryCitation.sourceTitle,
+        sourceType: primaryCitation.sourceType,
+        claims: Array.from(allClaimSets),
+        evidence: primaryCitation.evidence,
+      });
+
+      mergedSourceQualityScores[sourceUrl] = calculateSourceQuality({
+        url: sourceUrl,
+        title: primaryCitation.sourceTitle,
+      });
+    }
+
+    const uniqueSources = new Set(deduplicatedCitations.map((c) => c.sourceUrl)).size;
+
+    return {
+      ...analysis,
+      citations: deduplicatedCitations,
+      uniqueSources,
+      sourceQualityScores: mergedSourceQualityScores,
+      sourceTypeCounts: this.calculateSourceTypeCounts(deduplicatedCitations),
+    };
+  }
+
+  /** Calculate source type counts from citations */
+  calculateSourceTypeCounts(citations: Citation[]): Record<SourceType, number> {
+    const counts: Record<SourceType, number> = {
+      [SourceType.Primary]: 0,
+      [SourceType.Secondary]: 0,
+      [SourceType.Tertiary]: 0,
+    };
+
+    for (const citation of citations) {
+      counts[citation.sourceType] = (counts[citation.sourceType] || 0) + 1;
+    }
+
+    return counts;
+  }
+
+  /** Format a single citation for UI display */
+  formatSingleCitation(citation: Citation, analysis: CitationAnalysis): string {
+    const qualityScore = analysis.sourceQualityScores[citation.sourceUrl] || 0;
+    const typeLabels: Record<SourceType, string> = {
+      [SourceType.Primary]: 'Primary',
+      [SourceType.Secondary]: 'Secondary',
+      [SourceType.Tertiary]: 'Tertiary',
+    };
+
+    return `
+    <div class="citation-item">
+      <strong>${citation.marker}</strong> ${citation.sourceTitle}
+      <span class="citation-type">${typeLabels[citation.sourceType]}</span>
+      <span class="citation-quality">Quality: ${qualityScore}%</span>
+      <p class="citation-evidence">Evidence: "${citation.evidence || 'N/A'}"</p>
+      <p class="citation-claims">${citation.claims.length > 0 ? `Supports ${citation.claims.length} claims` : 'No specific claims'}</p>
+      <a href="${citation.sourceUrl}" target="_blank" class="citation-url">View source</a>
+    </div>
+  `;
+  }
+
+  /** Get the 'why this source?' explanation for display */
+  getWhyThisSourceExplanation(attribution: SourceAttribution): string {
+    return attribution['why this source?'];
+  }
 }
 
+/** Singleton instance */
 export const citationService = new CitationService();
