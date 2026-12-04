@@ -55,6 +55,7 @@ function renderWithCitations(text: string, sources: Source[]): ReactNode[] {
           href={source.url}
           target="_blank"
           rel="noopener noreferrer"
+          aria-label={`Source ${num}: ${(source.title || source.url).slice(0, 160)} (opens in a new tab)`}
           title={source.title || source.url}
           className="mx-0.5 inline-flex h-4 min-w-[1rem] items-center justify-center rounded bg-secondary px-1 text-[10px] font-semibold text-secondary-foreground transition-colors hover:bg-primary hover:text-primary-foreground"
         >
