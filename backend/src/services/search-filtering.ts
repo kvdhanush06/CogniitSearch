@@ -1,4 +1,5 @@
 import type { RankedResult, SearchPipelineConfig } from './search.types.js';
+import { validatedPublicationTimestamp } from './publication-date.js';
 
 const PAPER_HOSTS = ['arxiv.org', 'doi.org', 'pubmed.ncbi.nlm.nih.gov', 'ieee.org', 'acm.org'];
 const NEWS_HOSTS = [
@@ -71,9 +72,8 @@ export function filterSearchResults(
     if (config.sourceType && sourceCategory(result.url) !== config.sourceType) return false;
 
     if (from !== undefined || to !== undefined || cutoff !== undefined) {
-      if (!result.publishedDate) return false;
-      const published = Date.parse(result.publishedDate);
-      if (!Number.isFinite(published)) return false;
+      const published = validatedPublicationTimestamp(result.publishedDate);
+      if (published === undefined) return false;
       if (from !== undefined && published < from) return false;
       if (to !== undefined && published > to + 24 * 60 * 60 * 1000 - 1) return false;
       if (cutoff !== undefined && published < cutoff) return false;
