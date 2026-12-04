@@ -1,5 +1,8 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { awaitWithTimeout } from './shared-abortable-cache.js';
+
+export const DNS_LOOKUP_TIMEOUT_MS = 12_000;
 
 export type AddressLookup = (
   hostname: string,
@@ -110,6 +113,8 @@ const blockedHostSuffixes = ['.localhost', '.local', '.internal', '.lan'];
 export async function isSafeCrawlUrl(
   rawUrl: string,
   addressLookup: AddressLookup = (hostname) => lookup(hostname, { all: true, verbatim: true }),
+  timeoutMs = DNS_LOOKUP_TIMEOUT_MS,
+  signal?: AbortSignal,
 ): Promise<boolean> {
   let url: URL;
   try {
@@ -140,9 +145,11 @@ export async function isSafeCrawlUrl(
   if (isIP(hostname)) return !isBlockedIpAddress(hostname);
 
   try {
-    const addresses = await addressLookup(hostname);
+    const addresses = await awaitWithTimeout(addressLookup(hostname), timeoutMs, signal);
     return addresses.length > 0 && addresses.every(({ address }) => !isBlockedIpAddress(address));
   } catch {
+    if (signal?.aborted)
+      throw signal.reason ?? new DOMException('Research cancelled', 'AbortError');
     return false;
   }
 }
