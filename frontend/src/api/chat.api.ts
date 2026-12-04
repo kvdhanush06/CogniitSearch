@@ -4,6 +4,8 @@ import type { SearchOptions } from './types.js';
 // Chat-related types
 export interface ChatRequest extends SearchOptions {
   query: string;
+  /** Stable across retries of this logical streaming request. */
+  requestId?: string;
   conversationId?: string;
   model?: string;
   temperature?: number;

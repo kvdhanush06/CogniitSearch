@@ -107,6 +107,7 @@ export class Orchestrator {
      *  answer worker prepends them to the system+context prompt so the
      *  LLM has memory of what was already discussed. */
     messages?: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+    onAnswerJobId?: (answerJobId: string) => Promise<void>;
   }): Promise<OrchestratorResult> {
     const correlationId = `corr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     this.activeCorrelationId = correlationId;
@@ -300,6 +301,7 @@ export class Orchestrator {
       if (opts.conversationId && opts.messageId && answerId) {
         await streamSessionRegistry.register(opts.conversationId, opts.messageId, answerId);
       }
+      if (opts.onAnswerJobId && answerId) await opts.onAnswerJobId(answerId);
 
       // Subscribe to the answer worker's stream channel.
       logger.info({ answerId, correlationId }, 'Subscribing to answer stream channel');

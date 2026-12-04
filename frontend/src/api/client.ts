@@ -1,5 +1,6 @@
 import axios, { type AxiosInstance, type AxiosError } from 'axios';
 import { fetchStream } from './stream-request.js';
+import { parseStreamErrorResponse } from './stream-error.js';
 
 // API Response envelope — every backend response uses this shape.
 export interface ApiResponse<T = unknown> {
@@ -153,7 +154,8 @@ export class ApiClient {
     );
 
     if (!response.ok) {
-      throw new Error(`Stream failed: ${response.statusText}`);
+      const error = await parseStreamErrorResponse(response);
+      throw new ApiClientError(error.code, response.status, error.details, error.message);
     }
     yield* this.readSseStream(response);
   }

@@ -66,6 +66,7 @@ export const chatMessageSchema = strictObject({
 export const chatRequestSchema = strictObject({
   query: z.string().trim().min(1, 'Query is required').max(500, 'Query too long'),
   ...searchOptionsShape,
+  requestId: z.string().uuid().optional(),
   conversationId: z.string().uuid().optional(),
   model: z.string().trim().min(1).max(100).optional(),
   temperature: z.number().min(0).max(2).optional(),

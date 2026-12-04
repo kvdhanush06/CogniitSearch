@@ -5,6 +5,7 @@ import { logger } from '../config/logger.js';
 import { conversationRepository, messageRepository } from '../repositories/index.js';
 import { streamSessionRegistry } from '../services/stream-session.registry.js';
 import { StreamSubscriber } from '../services/stream.subscriber.js';
+import { completedStreamReplay } from '../services/completed-stream-replay.js';
 import type { StreamChunk } from '../services/stream.types.js';
 import '../middleware/auth.middleware.js';
 
@@ -52,10 +53,20 @@ export async function reattachStream(req: Request, res: Response): Promise<void>
       if (!res.writableEnded) res.write(`data: ${JSON.stringify(payload)}\n\n`);
     };
 
+    if (assistantMessage) {
+      for (const chunk of completedStreamReplay(
+        assistantMessage.content,
+        assistantMessage.sources,
+      )) {
+        write(chunk);
+      }
+      res.end();
+      return;
+    }
+
     const liveJobId = await streamSessionRegistry.lookup(conversationId, messageId);
     if (liveJobId) {
       logger.info({ conversationId, messageId, userId }, 'Reattaching to live answer stream');
-      if (assistantMessage) write({ type: 'content', content: assistantMessage.content });
 
       const subscriber = new StreamSubscriber();
       let closed = false;
@@ -87,23 +98,7 @@ export async function reattachStream(req: Request, res: Response): Promise<void>
       return;
     }
 
-    if (assistantMessage) {
-      write({ type: 'content', content: assistantMessage.content });
-      if (assistantMessage.sources && assistantMessage.sources.length > 0) {
-        const sources = assistantMessage.sources.map((source) => ({
-          url: source.url,
-          title: source.title,
-          relevanceScore: 0,
-          citationCount: 0,
-          claims: [],
-        }));
-        write({ type: 'done', content: JSON.stringify({ sources }) });
-      } else {
-        write({ type: 'done', content: '' });
-      }
-    } else {
-      write({ type: 'done', content: '' });
-    }
+    write({ type: 'done', content: '' });
     res.end();
   } catch (err) {
     logger.error({ err, conversationId, messageId }, 'Reattach stream failed');
