@@ -131,6 +131,10 @@ function meaningfulTerms(text: string): string[] {
   return normalized.split(/\s+/).filter((term) => term && !stopWords.has(term));
 }
 
+function numericTokens(text: string): string[] {
+  return text.match(/\d+(?:[.,:/-]\d+)*%?/g) ?? [];
+}
+
 function splitSentences(text: string): string[] {
   return (
     text
@@ -148,6 +152,7 @@ function isSubstantiveClaim(sentence: string): boolean {
 /** Conservative lexical support check; semantic entailment still needs evaluation. */
 export function findSupportingEvidence(sourceContent: string, claim: string): EvidenceMatch {
   const claimTerms = [...new Set(meaningfulTerms(claim))];
+  const claimNumbers = numericTokens(claim);
   if (claimTerms.length < 2) {
     return { supported: false, evidence: '', coverage: 0, startOffset: null, endOffset: null };
   }
@@ -162,6 +167,8 @@ export function findSupportingEvidence(sourceContent: string, claim: string): Ev
     const leadingWhitespace = rawSentence.length - rawSentence.trimStart().length;
     const sentence = rawSentence.trim();
     if (!sentence) continue;
+    const evidenceNumbers = new Set(numericTokens(sentence));
+    if (claimNumbers.some((number) => !evidenceNumbers.has(number))) continue;
     const evidenceTerms = new Set(meaningfulTerms(sentence));
     const matchingTerms = claimTerms.filter((term) => evidenceTerms.has(term));
     const coverage = matchingTerms.length / claimTerms.length;
