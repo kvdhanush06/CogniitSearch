@@ -11,6 +11,8 @@ import { extractPageContent } from './page-extractor.js';
 import { sourceCategory } from './search-filtering.js';
 import { fileAnalysisService } from './file-analysis.service.js';
 import { isAllowedByRobots, parseRobotsRules, type RobotsRule } from './robots-policy.js';
+import { decodeRobotsFile } from './robots-file.js';
+import { awaitWithSignal, SharedAbortableCache } from './shared-abortable-cache.js';
 
 const MAX_CRAWL_BYTES = 2 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
@@ -21,10 +23,10 @@ const ROBOTS_CACHE_TTL_MS = 30 * 60 * 1000;
 const MIN_ORIGIN_REQUEST_INTERVAL_MS = 1_000;
 const MAX_ROBOTS_CACHE_ENTRIES = 512;
 type RobotsPolicy = { rules: RobotsRule[]; denyAll: boolean };
-const robotsCache = new Map<string, { expiresAt: number; result: Promise<RobotsPolicy> }>();
 const originNextRequestAt = new Map<string, number>();
 
 async function waitForOriginSlot(origin: string, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) throw signal.reason ?? new DOMException('Research cancelled', 'AbortError');
   const now = Date.now();
   const next = originNextRequestAt.get(origin) ?? now;
   originNextRequestAt.set(origin, Math.max(now, next) + MIN_ORIGIN_REQUEST_INTERVAL_MS);
@@ -149,14 +151,15 @@ async function requestOneHop(
   });
 }
 
-async function loadRobotsPolicy(originUrl: URL): Promise<RobotsPolicy> {
+async function loadRobotsPolicy(originUrl: URL, signal: AbortSignal): Promise<RobotsPolicy> {
   let current = new URL('/robots.txt', originUrl.origin);
   try {
     for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
-      if (!(await isSafeCrawlUrl(current.href))) return { rules: [], denyAll: true };
-      const address = await resolvePinnedAddress(current.hostname);
-      await waitForOriginSlot(current.origin);
-      const response = await requestOneHop(current, address);
+      if (!(await awaitWithSignal(isSafeCrawlUrl(current.href), signal)))
+        return { rules: [], denyAll: true };
+      const address = await awaitWithSignal(resolvePinnedAddress(current.hostname), signal);
+      await waitForOriginSlot(current.origin, signal);
+      const response = await requestOneHop(current, address, signal);
       if ([301, 302, 303, 307, 308].includes(response.status)) {
         if (!response.location || redirects === MAX_REDIRECTS) return { rules: [], denyAll: true };
         current = new URL(response.location, current);
@@ -177,9 +180,10 @@ async function loadRobotsPolicy(originUrl: URL): Promise<RobotsPolicy> {
       }
       const mime = response.contentType?.split(';', 1)[0]?.trim().toLowerCase();
       if (mime && mime !== 'text/plain') return { rules: [], denyAll: true };
-      return { rules: parseRobotsRules(response.body.toString('utf8')), denyAll: false };
+      return { rules: parseRobotsRules(decodeRobotsFile(response.body)), denyAll: false };
     }
   } catch (error) {
+    if (signal.aborted) throw signal.reason ?? new DOMException('Research cancelled', 'AbortError');
     logger.warn(
       { origin: originUrl.origin, error: error instanceof Error ? error.message : String(error) },
       'Could not safely retrieve robots.txt; denying crawl for this origin',
@@ -188,18 +192,14 @@ async function loadRobotsPolicy(originUrl: URL): Promise<RobotsPolicy> {
   return { rules: [], denyAll: true };
 }
 
-function getRobotsPolicy(url: URL): Promise<RobotsPolicy> {
-  const cached = robotsCache.get(url.origin);
-  if (cached && cached.expiresAt > Date.now()) return cached.result;
-  if (cached) robotsCache.delete(url.origin);
-  const result = loadRobotsPolicy(url);
-  robotsCache.set(url.origin, { expiresAt: Date.now() + ROBOTS_CACHE_TTL_MS, result });
-  while (robotsCache.size > MAX_ROBOTS_CACHE_ENTRIES) {
-    const oldest = robotsCache.keys().next().value;
-    if (!oldest) break;
-    robotsCache.delete(oldest);
-  }
-  return result;
+const robotsCache = new SharedAbortableCache<RobotsPolicy>(
+  (origin, signal) => loadRobotsPolicy(new URL(origin), signal),
+  ROBOTS_CACHE_TTL_MS,
+  MAX_ROBOTS_CACHE_ENTRIES,
+);
+
+function getRobotsPolicy(url: URL, signal?: AbortSignal): Promise<RobotsPolicy> {
+  return robotsCache.get(url.origin, signal);
 }
 
 async function fetchPublicPage(rawUrl: string, signal?: AbortSignal): Promise<CrawledPage> {
@@ -207,9 +207,9 @@ async function fetchPublicPage(rawUrl: string, signal?: AbortSignal): Promise<Cr
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
     if (signal?.aborted)
       throw signal.reason ?? new DOMException('Research cancelled', 'AbortError');
-    if (!(await isSafeCrawlUrl(current.href)))
+    if (!(await awaitWithSignal(isSafeCrawlUrl(current.href), signal)))
       throw new Error('Unsafe crawl URL or redirect target');
-    const robots = await getRobotsPolicy(current);
+    const robots = await getRobotsPolicy(current, signal);
     if (signal?.aborted)
       throw signal.reason ?? new DOMException('Research cancelled', 'AbortError');
     if (
@@ -218,7 +218,7 @@ async function fetchPublicPage(rawUrl: string, signal?: AbortSignal): Promise<Cr
     ) {
       throw new Error('Crawl disallowed by robots.txt policy');
     }
-    const pinned = await resolvePinnedAddress(current.hostname);
+    const pinned = await awaitWithSignal(resolvePinnedAddress(current.hostname), signal);
     await waitForOriginSlot(current.origin, signal);
     const response = await requestOneHop(current, pinned, signal);
 

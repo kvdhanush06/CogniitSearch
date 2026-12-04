@@ -17,7 +17,7 @@ export function parseRobotsRules(text: string, productToken = 'CogniitSearchBot'
     group = { agents: [], rules: [], hasRules: false };
   };
 
-  for (const rawLine of text.split(/\r?\n/)) {
+  for (const rawLine of text.split(/\r\n|\r|\n/)) {
     const line = rawLine.split('#', 1)[0]?.trim();
     if (!line) continue;
     const colon = line.indexOf(':');
@@ -37,22 +37,13 @@ export function parseRobotsRules(text: string, productToken = 'CogniitSearchBot'
   finish();
 
   const token = productToken.toLowerCase();
-  const matching = groups
-    .map((candidate) => ({
-      candidate,
-      specificity: Math.max(
-        -1,
-        ...candidate.agents.map((agent) =>
-          agent === '*' ? 0 : token.includes(agent) ? agent.length : -1,
-        ),
-      ),
-    }))
-    .filter(({ specificity }) => specificity >= 0);
-  if (matching.length === 0) return [];
-  const best = Math.max(...matching.map(({ specificity }) => specificity));
-  return matching
-    .filter(({ specificity }) => specificity === best)
-    .flatMap(({ candidate }) => candidate.rules);
+  const matchingProductGroups = groups.filter((candidate) =>
+    candidate.agents.some((agent) => agent !== '*' && token.includes(agent)),
+  );
+  const matchingGroups = matchingProductGroups.length
+    ? matchingProductGroups
+    : groups.filter((candidate) => candidate.agents.includes('*'));
+  return matchingGroups.flatMap((candidate) => candidate.rules);
 }
 
 export function isAllowedByRobots(pathAndQuery: string, rules: RobotsRule[]): boolean {
@@ -69,12 +60,48 @@ export function isAllowedByRobots(pathAndQuery: string, rules: RobotsRule[]): bo
 }
 
 function specificity(pattern: string): number {
-  return pattern.replace(/[*$]/g, '').length;
+  return normalizeRobotsOctets(pattern)
+    .replace(/[*$]/g, '')
+    .replace(/%[0-9A-F]{2}/g, 'x').length;
 }
 
 function robotsPatternMatches(pattern: string, value: string): boolean {
+  pattern = normalizeRobotsOctets(pattern);
+  value = normalizeRobotsOctets(value);
   const anchored = pattern.endsWith('$');
   const body = anchored ? pattern.slice(0, -1) : pattern;
   const escaped = body.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
   return new RegExp(`^${escaped}${anchored ? '$' : ''}`).test(value);
+}
+
+function normalizeRobotsOctets(value: string): string {
+  let normalized = '';
+  const characters = Array.from(value);
+  for (let index = 0; index < characters.length; index += 1) {
+    const character = characters[index] ?? '';
+    const encodedOctet = `${characters[index + 1] ?? ''}${characters[index + 2] ?? ''}`;
+    if (character === '%' && /^[\da-f]{2}$/i.test(encodedOctet)) {
+      const encoded = encodedOctet.toUpperCase();
+      const octet = Number.parseInt(encoded, 16);
+      const decoded = String.fromCharCode(octet);
+      normalized += /^[A-Z\da-z._~-]$/.test(decoded) ? decoded : `%${encoded}`;
+      index += 2;
+      continue;
+    }
+    if (character === '%') {
+      normalized += '%25';
+      continue;
+    }
+
+    const codePoint = character.codePointAt(0) ?? 0;
+    if (codePoint > 0x7e || codePoint <= 0x20) {
+      normalized += encodeURIComponent(character).replace(/%[\da-f]{2}/gi, (escape) =>
+        escape.toUpperCase(),
+      );
+      continue;
+    }
+
+    normalized += character;
+  }
+  return normalized;
 }
