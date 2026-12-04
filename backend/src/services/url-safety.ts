@@ -145,6 +145,8 @@ export async function isSafeCrawlUrl(
   if (isIP(hostname)) return !isBlockedIpAddress(hostname);
 
   try {
+    if (signal?.aborted)
+      throw signal.reason ?? new DOMException('Research cancelled', 'AbortError');
     const addresses = await awaitWithTimeout(addressLookup(hostname), timeoutMs, signal);
     return addresses.length > 0 && addresses.every(({ address }) => !isBlockedIpAddress(address));
   } catch {

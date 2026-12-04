@@ -62,6 +62,8 @@ async function resolvePinnedAddress(
     return { address: literalHost, family: isIP(literalHost) as 4 | 6 };
   }
 
+  if (signal?.aborted)
+    throw signal.reason ?? new DOMException('Research cancelled', 'AbortError');
   const answers = await awaitWithTimeout(
     lookup(literalHost, { all: true, verbatim: true }),
     DNS_LOOKUP_TIMEOUT_MS,
