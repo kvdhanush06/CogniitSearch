@@ -2,6 +2,7 @@ import { logger } from '../config/logger.js';
 import type { RankedResult } from './search.types.js';
 import type { TinyfishSearchResult } from '../integrations/tinyfish/search.types.js';
 import type { TinyfishCrawlResponse } from '../integrations/tinyfish/crawl.types.js';
+import { validatedPublicationTimestamp } from './publication-date.js';
 
 export class RankingService {
   /**
@@ -199,23 +200,18 @@ export class RankingService {
    * Calculate freshness score based on publication date
    */
   private calculateFreshnessScore(result: TinyfishSearchResult): number {
-    if (!result.publishedDate) return 0.5; // Unknown date gets neutral score
+    const now = Date.now();
+    const published = validatedPublicationTimestamp(result.publishedDate, now);
+    if (published === undefined) return 0.5; // Unknown date gets neutral score
+    const daysAgo = (now - published) / (1000 * 60 * 60 * 24);
 
-    try {
-      const publishedDate = new Date(result.publishedDate);
-      const now = new Date();
-      const daysAgo = (now.getTime() - publishedDate.getTime()) / (1000 * 60 * 60 * 24);
-
-      // Exponential decay: newer content scores higher
-      if (daysAgo <= 1) return 1.0;
-      if (daysAgo <= 7) return 0.9;
-      if (daysAgo <= 30) return 0.7;
-      if (daysAgo <= 90) return 0.5;
-      if (daysAgo <= 365) return 0.3;
-      return 0.1;
-    } catch {
-      return 0.5; // Invalid date gets neutral score
-    }
+    // Exponential decay: newer content scores higher
+    if (daysAgo <= 1) return 1.0;
+    if (daysAgo <= 7) return 0.9;
+    if (daysAgo <= 30) return 0.7;
+    if (daysAgo <= 90) return 0.5;
+    if (daysAgo <= 365) return 0.3;
+    return 0.1;
   }
 }
 

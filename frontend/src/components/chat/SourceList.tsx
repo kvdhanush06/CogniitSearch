@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { sourceCollectionApi } from '@/api';
 import type { SourceCollection } from '@/api';
 import { collectionTypeForSource, formatSourceCitation } from '@/lib/source-provenance';
+import { classifyPublicationFreshness } from '@/lib/publication-freshness';
 
 interface Source {
   url: string;
@@ -144,11 +145,26 @@ export function SourceList({ sources, className = '' }: SourceListProps) {
                       Heuristic quality {Math.round(source.qualityScore)}%
                     </Badge>
                   )}
-                  {source.publishedDate && (
-                    <Badge variant="outline" className="text-[10px]">
-                      Published {source.publishedDate}
-                    </Badge>
-                  )}
+                  {classifyPublicationFreshness(source.publishedDate) !== 'unknown' &&
+                    source.publishedDate && (
+                      <Badge variant="outline" className="text-[10px]">
+                        Published {source.publishedDate}
+                      </Badge>
+                    )}
+                  <Badge
+                    variant={
+                      classifyPublicationFreshness(source.publishedDate) === 'stale'
+                        ? 'destructive'
+                        : 'outline'
+                    }
+                    className="text-[10px]"
+                  >
+                    {classifyPublicationFreshness(source.publishedDate) === 'unknown'
+                      ? 'Publication date unknown'
+                      : classifyPublicationFreshness(source.publishedDate) === 'stale'
+                        ? 'Stale publication date'
+                        : 'Current publication date'}
+                  </Badge>
                   {source.retrievedAt && (
                     <Badge variant="outline" className="text-[10px]">
                       Retrieved {new Date(source.retrievedAt).toLocaleString()}
