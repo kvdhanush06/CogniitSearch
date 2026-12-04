@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
 import { redis } from '../config/redis.js';
 import { logger } from '../config/logger.js';
+import { cacheKeyDigest } from './cache-key.js';
 
 /**
  * Redis-backed JSON cache with TTLs and content-hash keys.
@@ -30,15 +30,6 @@ function namespaceFor(role: CacheRole): string {
   return `${NS}${role}:`;
 }
 
-function hashKey(parts: Array<string | undefined>): string {
-  const h = createHash('sha256');
-  for (const p of parts) {
-    h.update(p ?? '');
-    h.update('|');
-  }
-  return h.digest('hex').slice(0, 32);
-}
-
 export interface CacheService {
   get<T>(role: CacheRole, keyParts: string[]): Promise<T | null>;
   set<T>(role: CacheRole, keyParts: string[], value: T, ttlSeconds?: number): Promise<void>;
@@ -53,7 +44,7 @@ export interface CacheService {
 
 class RedisCacheService implements CacheService {
   async get<T>(role: CacheRole, keyParts: string[]): Promise<T | null> {
-    const key = `${namespaceFor(role)}${hashKey(keyParts)}`;
+    const key = `${namespaceFor(role)}${cacheKeyDigest(keyParts)}`;
     try {
       const raw = await redis.get(key);
       if (!raw) return null;
@@ -65,7 +56,7 @@ class RedisCacheService implements CacheService {
   }
 
   async set<T>(role: CacheRole, keyParts: string[], value: T, ttlSeconds?: number): Promise<void> {
-    const key = `${namespaceFor(role)}${hashKey(keyParts)}`;
+    const key = `${namespaceFor(role)}${cacheKeyDigest(keyParts)}`;
     const ttl = ttlSeconds ?? DEFAULT_TTL_SECONDS[role];
     try {
       await redis.set(key, JSON.stringify(value), 'EX', ttl);
@@ -75,7 +66,7 @@ class RedisCacheService implements CacheService {
   }
 
   async delete(role: CacheRole, keyParts: string[]): Promise<void> {
-    const key = `${namespaceFor(role)}${hashKey(keyParts)}`;
+    const key = `${namespaceFor(role)}${cacheKeyDigest(keyParts)}`;
     try {
       await redis.del(key);
     } catch (err) {
