@@ -2,11 +2,13 @@ import axios, { type AxiosInstance, type AxiosError } from 'axios';
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { getProviderRetryDelayMs } from '../../utils/retry-after.js';
+import { CircuitBreaker, CircuitBreakerOpenError } from '../../utils/circuit-breaker.js';
 import type { TinyfishCrawlParams, TinyfishCrawlResponse } from './crawl.types.js';
 import type { TinyfishApiError } from './search.types.js';
 
 const MAX_RETRIES = 3;
 const CONCURRENCY_LIMIT = 3;
+const tinyfishCrawlCircuitBreaker = new CircuitBreaker();
 
 export class TinyfishCrawlError extends Error {
   public readonly code: string;
@@ -73,34 +75,37 @@ async function withRetry<T>(
   fn: () => Promise<T>,
   context: string,
   wait: (ms: number) => Promise<void> = sleep,
+  breaker: CircuitBreaker = tinyfishCrawlCircuitBreaker,
 ): Promise<T> {
-  let lastError: unknown;
+  return breaker.execute(async () => {
+    let lastError: unknown;
 
-  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-    try {
-      return await fn();
-    } catch (error: unknown) {
-      lastError = error;
+    for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+      try {
+        return await fn();
+      } catch (error: unknown) {
+        lastError = error;
 
-      const isRetryable = isRetryableError(error);
-      if (!isRetryable || attempt === MAX_RETRIES) {
-        break;
+        const isRetryable = isRetryableError(error);
+        if (!isRetryable || attempt === MAX_RETRIES) {
+          break;
+        }
+
+        const delay = getProviderRetryDelayMs(
+          axios.isAxiosError(error) ? error.response?.status : undefined,
+          axios.isAxiosError(error) ? error.response?.headers['retry-after'] : undefined,
+          attempt,
+        );
+        logger.warn(
+          { attempt, maxRetries: MAX_RETRIES, delay, context },
+          `Tinyfish crawl request failed, retrying...`,
+        );
+        await wait(delay);
       }
-
-      const delay = getProviderRetryDelayMs(
-        axios.isAxiosError(error) ? error.response?.status : undefined,
-        axios.isAxiosError(error) ? error.response?.headers['retry-after'] : undefined,
-        attempt,
-      );
-      logger.warn(
-        { attempt, maxRetries: MAX_RETRIES, delay, context },
-        `Tinyfish crawl request failed, retrying...`,
-      );
-      await wait(delay);
     }
-  }
 
-  throw lastError;
+    throw lastError;
+  }, isRetryableError);
 }
 
 function isRetryableError(error: unknown): boolean {
@@ -115,6 +120,10 @@ function sleep(ms: number): Promise<void> {
 }
 
 function extractApiError(error: unknown): { message: string; code: string; status: number } {
+  if (error instanceof CircuitBreakerOpenError) {
+    return { message: error.message, code: error.code, status: error.status };
+  }
+
   if (axios.isAxiosError(error)) {
     const axiosErr = error as AxiosError<TinyfishApiError>;
     const status = axiosErr.response?.status ?? 0;

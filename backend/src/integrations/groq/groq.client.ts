@@ -3,8 +3,10 @@ import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import type { GroqApiError } from './groq.types.js';
 import { getProviderRetryDelayMs } from '../../utils/retry-after.js';
+import { CircuitBreaker, CircuitBreakerOpenError } from '../../utils/circuit-breaker.js';
 
 const MAX_RETRIES = 3;
+const groqCircuitBreaker = new CircuitBreaker();
 
 const RETRYABLE_STATUS_CODES = new Set([429, 500, 502, 503]);
 const NON_RETRYABLE_STATUS_CODES = new Set([400, 401, 403]);
@@ -63,38 +65,50 @@ export async function withRetry<T>(
   context: string,
   signal?: AbortSignal,
   wait: (ms: number, signal?: AbortSignal) => Promise<void> = sleep,
+  breaker: CircuitBreaker = groqCircuitBreaker,
 ): Promise<T> {
-  let lastError: unknown;
+  if (signal?.aborted) throw signal.reason;
 
-  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-    try {
-      if (signal?.aborted) throw signal.reason;
-      return await fn();
-    } catch (error: unknown) {
-      lastError = error;
+  return breaker.execute(
+    async () => {
+      let lastError: unknown;
 
-      const retryable = isRetryableError(error);
-      if (signal?.aborted || !retryable || attempt === MAX_RETRIES) {
-        break;
+      for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+        try {
+          if (signal?.aborted) throw signal.reason;
+          return await fn();
+        } catch (error: unknown) {
+          lastError = error;
+
+          const retryable = isRetryableError(error);
+          if (signal?.aborted || !retryable || attempt === MAX_RETRIES) {
+            break;
+          }
+
+          const delay = getProviderRetryDelayMs(
+            axios.isAxiosError(error) ? error.response?.status : undefined,
+            axios.isAxiosError(error) ? error.response?.headers['retry-after'] : undefined,
+            attempt,
+          );
+          logger.warn(
+            { attempt, maxRetries: MAX_RETRIES, delay, context },
+            `Groq API request failed, retrying...`,
+          );
+          await wait(delay, signal);
+        }
       }
 
-      const delay = getProviderRetryDelayMs(
-        axios.isAxiosError(error) ? error.response?.status : undefined,
-        axios.isAxiosError(error) ? error.response?.headers['retry-after'] : undefined,
-        attempt,
-      );
-      logger.warn(
-        { attempt, maxRetries: MAX_RETRIES, delay, context },
-        `Groq API request failed, retrying...`,
-      );
-      await wait(delay, signal);
-    }
-  }
-
-  throw lastError;
+      throw lastError;
+    },
+    (error) => isRetryableError(error) && !signal?.aborted,
+  );
 }
 
 export function handleGroqError(error: unknown): never {
+  if (error instanceof CircuitBreakerOpenError) {
+    throw new GroqClientError(error.message, error.code, error.status, 'provider_unavailable');
+  }
+
   if (axios.isAxiosError(error)) {
     const axiosErr = error as AxiosError<GroqApiError>;
     const status = axiosErr.response?.status ?? 0;
