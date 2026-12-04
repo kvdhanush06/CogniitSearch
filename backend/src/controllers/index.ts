@@ -18,7 +18,7 @@ export {
   getConversationStats,
   persistMessage,
 } from './conversation.controller.js';
-export { health } from './health.controller.js';
+export { health, readiness } from './health.controller.js';
 export {
   listResearchProjects,
   searchResearchProjects,

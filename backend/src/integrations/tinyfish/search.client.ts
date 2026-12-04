@@ -59,7 +59,7 @@ async function withRetry<T>(
   fn: () => Promise<T>,
   context: string,
   signal?: AbortSignal,
-  wait: (ms: number) => Promise<void> = sleep,
+  wait: (ms: number, signal?: AbortSignal) => Promise<void> = sleep,
   breaker: CircuitBreaker = tinyfishSearchCircuitBreaker,
 ): Promise<T> {
   if (signal?.aborted) throw signal.reason;
@@ -90,7 +90,7 @@ async function withRetry<T>(
             { attempt, maxRetries: MAX_RETRIES, delay, context },
             `Tinyfish search request failed, retrying...`,
           );
-          await wait(delay);
+          await wait(delay, signal);
         }
       }
 
@@ -107,8 +107,19 @@ function isRetryableError(error: unknown): boolean {
   return status === 429 || status >= 500;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(signal.reason);
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 function extractApiError(error: unknown): { message: string; code: string; status: number } {

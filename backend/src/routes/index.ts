@@ -4,6 +4,7 @@ import {
   getSearchFilterResponse,
   chat,
   health,
+  readiness,
   startGoogleSignIn,
   handleOAuthCallback,
   logout,
@@ -112,6 +113,7 @@ import {
 const router: Router = Router();
 
 router.get('/health', health);
+router.get('/ready', readiness);
 
 router.post('/auth/google', startGoogleSignIn);
 router.get('/auth/callback', handleOAuthCallback);
