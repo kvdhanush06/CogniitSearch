@@ -1,11 +1,11 @@
 import axios, { type AxiosInstance, type AxiosError } from 'axios';
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
+import { getProviderRetryDelayMs } from '../../utils/retry-after.js';
 import type { TinyfishCrawlParams, TinyfishCrawlResponse } from './crawl.types.js';
 import type { TinyfishApiError } from './search.types.js';
 
 const MAX_RETRIES = 3;
-const BASE_BACKOFF_MS = 500;
 const CONCURRENCY_LIMIT = 3;
 
 export class TinyfishCrawlError extends Error {
@@ -83,7 +83,11 @@ async function withRetry<T>(fn: () => Promise<T>, context: string): Promise<T> {
         break;
       }
 
-      const delay = BASE_BACKOFF_MS * Math.pow(2, attempt - 1);
+      const delay = getProviderRetryDelayMs(
+        axios.isAxiosError(error) ? error.response?.status : undefined,
+        axios.isAxiosError(error) ? error.response?.headers['retry-after'] : undefined,
+        attempt,
+      );
       logger.warn(
         { attempt, maxRetries: MAX_RETRIES, delay, context },
         `Tinyfish crawl request failed, retrying...`,
