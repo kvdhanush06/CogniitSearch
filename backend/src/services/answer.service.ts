@@ -7,6 +7,11 @@ import type {
 import { citationService } from './citation.service.js';
 import { filterUnsupportedClaims } from './citation-validation.js';
 import { buildAnswerMessages } from './prompts/answer.prompt.js';
+import {
+  buildFollowUpMessages,
+  defaultFollowUpQuestions,
+  parseFollowUpQuestions,
+} from './follow-up-questions.js';
 import type { BuiltContext } from './search.types.js';
 import type { SearchMode } from './search.types.js';
 import { SourceType, type CitationAnalysis, type SourceAttribution } from './citation.service.js';
@@ -267,82 +272,15 @@ export class AnswerService {
     query: string,
     citations: CitationAnalysis,
   ): Promise<Array<{ question: string; rationale: string }>> {
-    const prompt = [
-      'You are generating follow-up questions for a user based on the answer and its sources.',
-      '',
-      `Query: ${query}`,
-      '',
-      `Answer: ${citations.citations.length > 0 ? citations.citations[0]?.sourceTitle || 'N/A' : 'N/A'}`,
-      '',
-      'Sources:',
-      ...citations.citations.map((c) => `- ${c.marker}: ${c.sourceTitle} (${c.sourceUrl})`),
-      '',
-      'Generate 3-5 thoughtful follow-up questions that the user might want to explore further. Each question should:',
-      '- Be specific and actionable',
-      '- Reference the sources where relevant',
-      '- Encourage deeper exploration of the topic',
-      '- Not simply repeat the original query',
-      '',
-      'Format as a JSON array of objects with "question" and "rationale" fields.',
-    ].join('\n');
-
     try {
-      const messages = [
-        {
-          role: 'system' as const,
-          content:
-            'You are a helpful assistant that generates thoughtful follow-up questions based on provided answers and citations. Output only valid JSON array.',
-        },
-        {
-          role: 'user' as const,
-          content: prompt,
-        },
-      ];
-
-      const { response } = await this.callGroq(messages, {});
+      const { response } = await this.callGroq(buildFollowUpMessages(query, citations), {});
       const content = response.choices[0]?.message.content ?? '[]';
-
-      // Try to parse as JSON array
-      let parsed: any[];
-      try {
-        parsed = JSON.parse(content);
-      } catch {
-        // Fallback: create basic questions from citations
-        parsed = citations.citations.map((c: any) => ({
-          question: `What does ${c.sourceTitle} say about ${query.toLowerCase()}?`,
-          rationale: 'User wants to explore this source further',
-        }));
-      }
-
-      // Ensure we have at least 3 questions
-      while (parsed.length < 3) {
-        const last = parsed[parsed.length - 1];
-        if (last) {
-          parsed.push({
-            question: `What else can you tell me about ${last.question.toLowerCase()}?`,
-            rationale: 'Additional exploration question',
-          });
-        } else {
-          parsed.push({
-            question: `Can you provide more details about ${query}?`,
-            rationale: 'User wants more information',
-          });
-        }
-      }
-
-      return parsed.slice(0, 5);
+      return parseFollowUpQuestions(content);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       logger.error({ error: errorMessage }, 'Follow-up question generation failed');
       // Return default follow-ups
-      return [
-        {
-          question: `Can you tell me more about ${query}?`,
-          rationale: 'User wants more information',
-        },
-        { question: `What are the key takeaways?`, rationale: 'User wants summary' },
-        { question: `How does this relate to other topics?`, rationale: 'User wants connections' },
-      ];
+      return defaultFollowUpQuestions();
     }
   }
 
