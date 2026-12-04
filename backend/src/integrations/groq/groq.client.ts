@@ -62,6 +62,7 @@ export async function withRetry<T>(
   fn: () => Promise<T>,
   context: string,
   signal?: AbortSignal,
+  wait: (ms: number, signal?: AbortSignal) => Promise<void> = sleep,
 ): Promise<T> {
   let lastError: unknown;
 
@@ -86,7 +87,7 @@ export async function withRetry<T>(
         { attempt, maxRetries: MAX_RETRIES, delay, context },
         `Groq API request failed, retrying...`,
       );
-      await sleep(delay, signal);
+      await wait(delay, signal);
     }
   }
 
@@ -119,3 +120,4 @@ export function handleGroqError(error: unknown): never {
 }
 
 export const groqHttpClient: AxiosInstance = createGroqAxiosInstance();
+export const __test__ = { withRetry };

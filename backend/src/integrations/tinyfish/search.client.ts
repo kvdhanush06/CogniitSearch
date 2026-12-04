@@ -57,6 +57,7 @@ async function withRetry<T>(
   fn: () => Promise<T>,
   context: string,
   signal?: AbortSignal,
+  wait: (ms: number) => Promise<void> = sleep,
 ): Promise<T> {
   let lastError: unknown;
 
@@ -82,7 +83,7 @@ async function withRetry<T>(
         { attempt, maxRetries: MAX_RETRIES, delay, context },
         `Tinyfish search request failed, retrying...`,
       );
-      await sleep(delay);
+      await wait(delay);
     }
   }
 
@@ -218,3 +219,4 @@ export class TinyfishSearchClient {
 }
 
 export const tinyfishSearchClient = new TinyfishSearchClient();
+export const __test__ = { withRetry };

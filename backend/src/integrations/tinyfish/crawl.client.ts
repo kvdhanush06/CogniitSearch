@@ -69,7 +69,11 @@ function createCrawlAxiosInstance(): AxiosInstance {
   });
 }
 
-async function withRetry<T>(fn: () => Promise<T>, context: string): Promise<T> {
+async function withRetry<T>(
+  fn: () => Promise<T>,
+  context: string,
+  wait: (ms: number) => Promise<void> = sleep,
+): Promise<T> {
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
@@ -92,7 +96,7 @@ async function withRetry<T>(fn: () => Promise<T>, context: string): Promise<T> {
         { attempt, maxRetries: MAX_RETRIES, delay, context },
         `Tinyfish crawl request failed, retrying...`,
       );
-      await sleep(delay);
+      await wait(delay);
     }
   }
 
@@ -269,3 +273,4 @@ export class TinyfishCrawlClient {
 }
 
 export const tinyfishCrawlClient = new TinyfishCrawlClient();
+export const __test__ = { withRetry };
