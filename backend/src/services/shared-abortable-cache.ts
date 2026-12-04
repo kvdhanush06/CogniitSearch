@@ -36,6 +36,39 @@ export function awaitWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): P
   });
 }
 
+export function awaitWithTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<T> {
+  if (signal?.aborted) return Promise.reject(abortReason(signal));
+  return new Promise<T>((resolve, reject) => {
+    const finish = (): void => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    };
+    const onAbort = (): void => {
+      finish();
+      reject(abortReason(signal!));
+    };
+    const timer = setTimeout(() => {
+      finish();
+      reject(new Error('Operation timed out'));
+    }, timeoutMs);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        finish();
+        resolve(value);
+      },
+      (error: unknown) => {
+        finish();
+        reject(error);
+      },
+    );
+  });
+}
+
 export class SharedAbortableCache<T> {
   private readonly entries = new Map<string, CacheEntry<T>>();
 

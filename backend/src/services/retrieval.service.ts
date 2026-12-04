@@ -6,13 +6,13 @@ import { checkServerIdentity } from 'node:tls';
 
 import { logger } from '../config/logger.js';
 import type { RankedResult, CrawledPage, BuiltContext } from './search.types.js';
-import { isBlockedIpAddress, isSafeCrawlUrl } from './url-safety.js';
+import { DNS_LOOKUP_TIMEOUT_MS, isBlockedIpAddress, isSafeCrawlUrl } from './url-safety.js';
 import { extractPageContent } from './page-extractor.js';
 import { sourceCategory } from './search-filtering.js';
 import { fileAnalysisService } from './file-analysis.service.js';
 import { isAllowedByRobots, parseRobotsRules, type RobotsRule } from './robots-policy.js';
 import { decodeRobotsFile } from './robots-file.js';
-import { awaitWithSignal, SharedAbortableCache } from './shared-abortable-cache.js';
+import { awaitWithTimeout, SharedAbortableCache } from './shared-abortable-cache.js';
 
 const MAX_CRAWL_BYTES = 2 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
@@ -51,7 +51,10 @@ async function waitForOriginSlot(origin: string, signal?: AbortSignal): Promise<
     });
   }
 }
-async function resolvePinnedAddress(hostname: string): Promise<{ address: string; family: 4 | 6 }> {
+async function resolvePinnedAddress(
+  hostname: string,
+  signal?: AbortSignal,
+): Promise<{ address: string; family: 4 | 6 }> {
   const literalHost = hostname.replace(/^\[|\]$/g, '');
   if (isIP(literalHost)) {
     if (isBlockedIpAddress(literalHost))
@@ -59,7 +62,11 @@ async function resolvePinnedAddress(hostname: string): Promise<{ address: string
     return { address: literalHost, family: isIP(literalHost) as 4 | 6 };
   }
 
-  const answers = await lookup(literalHost, { all: true, verbatim: true });
+  const answers = await awaitWithTimeout(
+    lookup(literalHost, { all: true, verbatim: true }),
+    DNS_LOOKUP_TIMEOUT_MS,
+    signal,
+  );
   if (answers.length === 0 || answers.some(({ address }) => isBlockedIpAddress(address))) {
     throw new Error('Crawl target resolves to a non-public address');
   }
@@ -155,9 +162,9 @@ async function loadRobotsPolicy(originUrl: URL, signal: AbortSignal): Promise<Ro
   let current = new URL('/robots.txt', originUrl.origin);
   try {
     for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
-      if (!(await awaitWithSignal(isSafeCrawlUrl(current.href), signal)))
+      if (!(await isSafeCrawlUrl(current.href, undefined, undefined, signal)))
         return { rules: [], denyAll: true };
-      const address = await awaitWithSignal(resolvePinnedAddress(current.hostname), signal);
+      const address = await resolvePinnedAddress(current.hostname, signal);
       await waitForOriginSlot(current.origin, signal);
       const response = await requestOneHop(current, address, signal);
       if ([301, 302, 303, 307, 308].includes(response.status)) {
@@ -207,7 +214,7 @@ async function fetchPublicPage(rawUrl: string, signal?: AbortSignal): Promise<Cr
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
     if (signal?.aborted)
       throw signal.reason ?? new DOMException('Research cancelled', 'AbortError');
-    if (!(await awaitWithSignal(isSafeCrawlUrl(current.href), signal)))
+    if (!(await isSafeCrawlUrl(current.href, undefined, undefined, signal)))
       throw new Error('Unsafe crawl URL or redirect target');
     const robots = await getRobotsPolicy(current, signal);
     if (signal?.aborted)
@@ -218,7 +225,7 @@ async function fetchPublicPage(rawUrl: string, signal?: AbortSignal): Promise<Cr
     ) {
       throw new Error('Crawl disallowed by robots.txt policy');
     }
-    const pinned = await awaitWithSignal(resolvePinnedAddress(current.hostname), signal);
+    const pinned = await resolvePinnedAddress(current.hostname, signal);
     await waitForOriginSlot(current.origin, signal);
     const response = await requestOneHop(current, pinned, signal);
 
