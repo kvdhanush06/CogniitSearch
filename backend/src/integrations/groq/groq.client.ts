@@ -2,9 +2,9 @@ import axios, { type AxiosInstance, type AxiosError } from 'axios';
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import type { GroqApiError } from './groq.types.js';
+import { getProviderRetryDelayMs } from '../../utils/retry-after.js';
 
 const MAX_RETRIES = 3;
-const BASE_BACKOFF_MS = 500;
 
 const RETRYABLE_STATUS_CODES = new Set([429, 500, 502, 503]);
 const NON_RETRYABLE_STATUS_CODES = new Set([400, 401, 403]);
@@ -77,7 +77,11 @@ export async function withRetry<T>(
         break;
       }
 
-      const delay = BASE_BACKOFF_MS * Math.pow(2, attempt - 1);
+      const delay = getProviderRetryDelayMs(
+        axios.isAxiosError(error) ? error.response?.status : undefined,
+        axios.isAxiosError(error) ? error.response?.headers['retry-after'] : undefined,
+        attempt,
+      );
       logger.warn(
         { attempt, maxRetries: MAX_RETRIES, delay, context },
         `Groq API request failed, retrying...`,

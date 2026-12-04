@@ -1,6 +1,7 @@
 import axios, { type AxiosInstance, type AxiosError } from 'axios';
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
+import { getProviderRetryDelayMs } from '../../utils/retry-after.js';
 import type {
   TinyfishSearchParams,
   TinyfishSearchResponse,
@@ -8,7 +9,6 @@ import type {
 } from './search.types.js';
 
 const MAX_RETRIES = 3;
-const BASE_BACKOFF_MS = 500;
 
 export class TinyfishSearchError extends Error {
   public readonly code: string;
@@ -73,7 +73,11 @@ async function withRetry<T>(
         break;
       }
 
-      const delay = BASE_BACKOFF_MS * Math.pow(2, attempt - 1);
+      const delay = getProviderRetryDelayMs(
+        axios.isAxiosError(error) ? error.response?.status : undefined,
+        axios.isAxiosError(error) ? error.response?.headers['retry-after'] : undefined,
+        attempt,
+      );
       logger.warn(
         { attempt, maxRetries: MAX_RETRIES, delay, context },
         `Tinyfish search request failed, retrying...`,
