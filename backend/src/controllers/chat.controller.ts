@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 
 import { logger } from '../config/logger.js';
 import { env } from '../config/env.js';
+import { redis } from '../config/redis.js';
 import { searchService } from '../services/search.service.js';
 import { answerService } from '../services/answer.service.js';
 import { Orchestrator } from '../services/orchestrator.service.js';
@@ -10,6 +11,13 @@ import { followUpsService } from '../services/followups.service.js';
 import { citationService } from '../services/citation.service.js';
 import { messageProvenanceRepository } from '../repositories/message-provenance.repository.js';
 import { titleService } from '../services/title.service.js';
+import { StreamSubscriber } from '../services/stream.subscriber.js';
+import { completedAnswerForRequest } from '../services/completed-stream-replay.js';
+import {
+  ResearchRequestRegistry,
+  type ResearchRequestHandle,
+  type ResearchRequestRecord,
+} from '../services/research-request.registry.js';
 import {
   conversationRepository,
   messageRepository,
@@ -19,11 +27,23 @@ import type { ChatRequest } from '../controllers/validators/index.js';
 import type { SearchMode, SearchPipelineConfig } from '../services/search.types.js';
 import type { Source } from '../repositories/message.repository.js';
 
+const researchRequestRegistry = new ResearchRequestRegistry(redis);
+
 export async function chat(req: Request, res: Response): Promise<void> {
+  let reservationHandle: ResearchRequestHandle | undefined;
   try {
     const request = req.body as ChatRequest;
-    const { query, conversationId, model, temperature, maxTokens, stream, messages, mode } =
-      request;
+    const {
+      query,
+      conversationId,
+      requestId,
+      model,
+      temperature,
+      maxTokens,
+      stream,
+      messages,
+      mode,
+    } = request;
     // Never accept a client-controlled identity header for authorization,
     // persistence, rate limiting, or ownership decisions.
     const userId = req.user?.id ?? 'anonymous';
@@ -92,6 +112,64 @@ export async function chat(req: Request, res: Response): Promise<void> {
       return;
     }
 
+    if (env.USE_BULLMQ) {
+      if (!requestId) {
+        res.status(StatusCodes.BAD_REQUEST).json({
+          success: false,
+          error: {
+            message: 'A UUID requestId is required for streaming chat',
+            code: 'REQUEST_ID_REQUIRED',
+          },
+        });
+        return;
+      }
+
+      let reservation: Awaited<ReturnType<ResearchRequestRegistry['reserve']>>;
+      try {
+        reservation = await researchRequestRegistry.reserve(userId, requestId, conversationId);
+      } catch (error) {
+        logger.error({ err: error, userId, requestId }, 'Could not reserve research request');
+        res.status(StatusCodes.SERVICE_UNAVAILABLE).json({
+          success: false,
+          error: {
+            message: 'Research is temporarily unavailable',
+            code: 'IDEMPOTENCY_UNAVAILABLE',
+          },
+        });
+        return;
+      }
+
+      if (!reservation.claimed) {
+        if (reservation.record?.status === 'running' && reservation.record.answerJobId) {
+          await relayReservedAnswer(res, reservation.record);
+          return;
+        }
+        const record = reservation.record;
+        const alreadyRunning = !record || record.status === 'running';
+        res.status(StatusCodes.CONFLICT).json({
+          success: false,
+          error: {
+            message: alreadyRunning
+              ? 'This research request is already running'
+              : 'This research request has already been processed',
+            code: alreadyRunning ? 'RESEARCH_ALREADY_RUNNING' : 'RESEARCH_ALREADY_PROCESSED',
+            details: {
+              requestId,
+              status: record?.status ?? 'running',
+              conversationId: record?.conversationId ?? conversationId ?? null,
+              messageId: record?.messageId ?? null,
+              reattachUrl:
+                record?.conversationId && record.messageId
+                  ? `/api/v1/conversations/${record.conversationId}/messages/${record.messageId}/stream`
+                  : null,
+            },
+          },
+        });
+        return;
+      }
+      reservationHandle = reservation.handle;
+    }
+
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
@@ -114,6 +192,7 @@ export async function chat(req: Request, res: Response): Promise<void> {
         maxTokens,
         mode,
         searchConfig,
+        reservation: reservationHandle,
       });
     } else {
       await runSyncPipeline({
@@ -131,6 +210,13 @@ export async function chat(req: Request, res: Response): Promise<void> {
       });
     }
   } catch (error) {
+    if (reservationHandle) {
+      await researchRequestRegistry
+        .finish(reservationHandle, 'failed')
+        .catch((registryError: unknown) => {
+          logger.warn({ err: registryError }, 'Could not finalize failed research reservation');
+        });
+    }
     logger.error(
       { err: error instanceof Error ? error.message : String(error) },
       'Chat request failed',
@@ -147,6 +233,86 @@ export async function chat(req: Request, res: Response): Promise<void> {
   }
 }
 
+async function relayReservedAnswer(res: Response, record: ResearchRequestRecord): Promise<void> {
+  const answerJobId = record.answerJobId;
+  if (!answerJobId) return;
+
+  if (record.conversationId && record.messageId) {
+    try {
+      const messages = await messageRepository.findByConversationId(record.conversationId);
+      const completedChunks = completedAnswerForRequest(messages, record.messageId);
+      if (completedChunks) {
+        res.setHeader('Content-Type', 'text/event-stream');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Connection', 'keep-alive');
+        res.setHeader('X-Accel-Buffering', 'no');
+        res.flushHeaders();
+        for (const chunk of completedChunks) {
+          res.write(`data: ${JSON.stringify(chunk)}\n\n`);
+        }
+        res.end();
+        return;
+      }
+    } catch (error) {
+      logger.warn(
+        { err: error, conversationId: record.conversationId },
+        'Could not check saved answer before stream reattach',
+      );
+    }
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders();
+  const write = (payload: unknown): void => {
+    if (!res.writableEnded) res.write(`data: ${JSON.stringify(payload)}\n\n`);
+  };
+  if (record.conversationId) {
+    write({
+      type: 'conversation',
+      conversationId: record.conversationId,
+      ...(record.messageId ? { messageId: record.messageId } : {}),
+    });
+  }
+
+  const subscriber = new StreamSubscriber();
+  let closed = false;
+  let resolveFinished!: () => void;
+  const finished = new Promise<void>((resolve) => {
+    resolveFinished = resolve;
+  });
+  const cleanup = async (endResponse: boolean): Promise<void> => {
+    if (closed) return;
+    closed = true;
+    res.removeListener('close', onClose);
+    try {
+      await subscriber.close();
+    } catch (error) {
+      logger.debug({ err: error, answerJobId }, 'Duplicate stream subscriber cleanup failed');
+    }
+    if (endResponse && !res.writableEnded) res.end();
+    resolveFinished();
+  };
+  const onClose = (): void => {
+    void cleanup(false);
+  };
+  res.once('close', onClose);
+
+  try {
+    await subscriber.subscribe(answerJobId, (chunk) => {
+      write(chunk);
+      if (chunk.type === 'done' || chunk.type === 'error') void cleanup(true);
+    });
+    await finished;
+  } catch (error) {
+    logger.error({ err: error, answerJobId }, 'Could not reattach duplicate research stream');
+    write({ type: 'error', error: 'Research stream could not be reattached' });
+    await cleanup(true);
+  }
+}
+
 async function runAsyncPipeline(opts: {
   res: Response;
   write: (payload: unknown) => void;
@@ -158,6 +324,7 @@ async function runAsyncPipeline(opts: {
   maxTokens?: number;
   mode?: SearchMode;
   searchConfig?: Partial<SearchPipelineConfig>;
+  reservation?: ResearchRequestHandle;
 }): Promise<void> {
   const {
     res,
@@ -170,6 +337,7 @@ async function runAsyncPipeline(opts: {
     maxTokens,
     mode,
     searchConfig,
+    reservation,
   } = opts;
 
   let convId = conversationId;
@@ -191,6 +359,9 @@ async function runAsyncPipeline(opts: {
       userMessageId = created.id;
     } catch (err) {
       logger.warn({ err }, 'Failed to persist user message');
+    }
+    if (reservation && userMessageId) {
+      await researchRequestRegistry.linkMessage(reservation, convId, userMessageId);
     }
     write({ type: 'conversation', conversationId: convId, messageId: userMessageId });
     (opts as { _userMessageId?: string })._userMessageId = userMessageId;
@@ -267,7 +438,7 @@ async function runAsyncPipeline(opts: {
     }
   });
 
-  await orchestrator
+  const result = await orchestrator
     .run({
       userId,
       query,
@@ -279,13 +450,22 @@ async function runAsyncPipeline(opts: {
       mode,
       searchConfig,
       messages: conversationHistory,
+      onAnswerJobId: reservation
+        ? (answerJobId): Promise<void> =>
+            researchRequestRegistry.linkAnswerJob(reservation, answerJobId)
+        : undefined,
     })
     .catch((err) => {
       logger.error(
         { err: err instanceof Error ? err.message : String(err) },
         'Orchestrator.run failed',
       );
+      return { ok: false, error: 'pipeline failed', durationMs: 0 };
     });
+  if (reservation) {
+    const status = result.ok ? 'completed' : result.error === 'cancelled' ? 'cancelled' : 'failed';
+    await researchRequestRegistry.finish(reservation, status);
+  }
   res.end();
 }
 

@@ -142,6 +142,10 @@ export function useChat(): UseChatReturn {
       const tempId = `pending:${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const controller = new AbortController();
       abortControllerRef.current = controller;
+      const requestWithId = {
+        ...request,
+        requestId: request.requestId ?? crypto.randomUUID(),
+      };
       useChatSessionStore.getState().initSession({
         sessionId: tempId,
         conversationId: '',
@@ -161,7 +165,7 @@ export function useChat(): UseChatReturn {
       });
 
       try {
-        await consumeStream(tempId, chatApi.chatStream(request, controller.signal));
+        await consumeStream(tempId, chatApi.chatStream(requestWithId, controller.signal));
         return tempId;
       } finally {
         if (abortControllerRef.current === controller) abortControllerRef.current = null;
