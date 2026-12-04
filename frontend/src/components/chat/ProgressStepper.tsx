@@ -1,5 +1,6 @@
 import { Check, Circle, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { stageAnnouncement } from '@/lib/progress-announcement';
 import type { PipelineStage } from '@/api';
 
 const STAGES: Array<{ id: PipelineStage; label: string }> = [
@@ -24,6 +25,9 @@ export function ProgressStepper({ currentStage, message, className }: ProgressSt
 
   return (
     <div className={cn('space-y-2', className)}>
+      <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {stageAnnouncement(currentStage)}
+      </p>
       <div className="flex items-center gap-1.5 overflow-x-auto">
         {STAGES.map((stage, i) => {
           const isDone = currentIdx > i;
@@ -69,11 +73,7 @@ export function ProgressStepper({ currentStage, message, className }: ProgressSt
           );
         })}
       </div>
-      {message && (
-        <p className="text-xs text-muted-foreground" aria-live="polite">
-          {message}
-        </p>
-      )}
+      {message && <p className="text-xs text-muted-foreground">{message}</p>}
     </div>
   );
 }
