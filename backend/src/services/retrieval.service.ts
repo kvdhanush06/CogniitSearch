@@ -210,14 +210,41 @@ function getRobotsPolicy(url: URL, signal?: AbortSignal): Promise<RobotsPolicy> 
   return robotsCache.get(url.origin, signal);
 }
 
-async function fetchPublicPage(rawUrl: string, signal?: AbortSignal): Promise<CrawledPage> {
+type PublicPageFetchDependencies = {
+  isSafeUrl: (rawUrl: string, signal?: AbortSignal) => Promise<boolean>;
+  getRobotsPolicy: (url: URL, signal?: AbortSignal) => Promise<RobotsPolicy>;
+  resolvePinnedAddress: (
+    hostname: string,
+    signal?: AbortSignal,
+  ) => Promise<{ address: string; family: 4 | 6 }>;
+  waitForOriginSlot: (origin: string, signal?: AbortSignal) => Promise<void>;
+  requestOneHop: (
+    url: URL,
+    address: { address: string; family: 4 | 6 },
+    signal?: AbortSignal,
+  ) => ReturnType<typeof requestOneHop>;
+};
+
+const defaultPublicPageFetchDependencies: PublicPageFetchDependencies = {
+  isSafeUrl: (rawUrl, signal) => isSafeCrawlUrl(rawUrl, undefined, undefined, signal),
+  getRobotsPolicy,
+  resolvePinnedAddress,
+  waitForOriginSlot,
+  requestOneHop,
+};
+
+async function fetchPublicPage(
+  rawUrl: string,
+  signal?: AbortSignal,
+  dependencies: PublicPageFetchDependencies = defaultPublicPageFetchDependencies,
+): Promise<CrawledPage> {
   let current = new URL(rawUrl);
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
     if (signal?.aborted)
       throw signal.reason ?? new DOMException('Research cancelled', 'AbortError');
-    if (!(await isSafeCrawlUrl(current.href, undefined, undefined, signal)))
+    if (!(await dependencies.isSafeUrl(current.href, signal)))
       throw new Error('Unsafe crawl URL or redirect target');
-    const robots = await getRobotsPolicy(current, signal);
+    const robots = await dependencies.getRobotsPolicy(current, signal);
     if (signal?.aborted)
       throw signal.reason ?? new DOMException('Research cancelled', 'AbortError');
     if (
@@ -226,9 +253,9 @@ async function fetchPublicPage(rawUrl: string, signal?: AbortSignal): Promise<Cr
     ) {
       throw new Error('Crawl disallowed by robots.txt policy');
     }
-    const pinned = await resolvePinnedAddress(current.hostname, signal);
-    await waitForOriginSlot(current.origin, signal);
-    const response = await requestOneHop(current, pinned, signal);
+    const pinned = await dependencies.resolvePinnedAddress(current.hostname, signal);
+    await dependencies.waitForOriginSlot(current.origin, signal);
+    const response = await dependencies.requestOneHop(current, pinned, signal);
 
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       if (!response.location || redirects === MAX_REDIRECTS)
@@ -363,3 +390,4 @@ export class RetrievalService {
 }
 
 export const retrievalService = new RetrievalService();
+export const __test__ = { fetchPublicPage };
