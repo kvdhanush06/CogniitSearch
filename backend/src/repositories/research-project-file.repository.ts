@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { supabaseAdmin } from '../db/client.js';
+import { supabaseAdmin, type DatabaseClient } from '../db/client.js';
 
 const BUCKET = 'research-project-files';
 
@@ -30,8 +30,10 @@ const PUBLIC_FIELDS =
   'id,project_id,user_id,filename,mime_type,size_bytes,sha256,summary,key_points,warnings,word_count,status,created_at';
 
 export class ResearchProjectFileRepository {
+  constructor(private readonly client: DatabaseClient = supabaseAdmin) {}
+
   async list(userId: string, projectId: string): Promise<ResearchProjectFileSummary[]> {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await this.client
       .from('research_project_files')
       .select(PUBLIC_FIELDS)
       .eq('user_id', userId)
@@ -47,7 +49,7 @@ export class ResearchProjectFileRepository {
     projectId: string,
     fileId: string,
   ): Promise<ResearchProjectFile | null> {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await this.client
       .from('research_project_files')
       .select('*')
       .eq('user_id', userId)
@@ -75,16 +77,14 @@ export class ResearchProjectFileRepository {
     const id = randomUUID();
     const storagePath = `${userId}/${projectId}/${id}`;
     const sha256 = createHash('sha256').update(file.buffer).digest('hex');
-    const { error: storageError } = await supabaseAdmin.storage
+    const { error: storageError } = await this.client.storage
       .from(BUCKET)
       .upload(storagePath, file.buffer, {
         contentType: file.mimeType,
         upsert: false,
       });
     if (storageError) {
-      const { error: cleanupError } = await supabaseAdmin.storage
-        .from(BUCKET)
-        .remove([storagePath]);
+      const { error: cleanupError } = await this.client.storage.from(BUCKET).remove([storagePath]);
       if (cleanupError) {
         throw new Error(
           `File upload failed and storage cleanup needs retry: ${cleanupError.message}`,
@@ -96,7 +96,7 @@ export class ResearchProjectFileRepository {
     }
 
     try {
-      const { error } = await supabaseAdmin.rpc('register_research_project_file', {
+      const { error } = await this.client.rpc('register_research_project_file', {
         p_user_id: userId,
         p_project_id: projectId,
         p_file_id: id,
@@ -129,9 +129,7 @@ export class ResearchProjectFileRepository {
         created_at: saved.created_at,
       };
     } catch (error) {
-      const { error: cleanupError } = await supabaseAdmin.storage
-        .from(BUCKET)
-        .remove([storagePath]);
+      const { error: cleanupError } = await this.client.storage.from(BUCKET).remove([storagePath]);
       if (cleanupError) {
         throw new Error(
           `File registration failed and storage cleanup needs retry: ${cleanupError.message}`,
@@ -151,7 +149,7 @@ export class ResearchProjectFileRepository {
   } | null> {
     const file = await this.get(userId, projectId, fileId);
     if (!file || file.status !== 'ready') return null;
-    const { data, error } = await supabaseAdmin.storage.from(BUCKET).download(file.storage_path);
+    const { data, error } = await this.client.storage.from(BUCKET).download(file.storage_path);
     if (error || !data)
       throw new Error(
         `ResearchProjectFileRepository.download failed: ${error?.message ?? 'File object missing'}`,
@@ -163,7 +161,7 @@ export class ResearchProjectFileRepository {
     const file = await this.get(userId, projectId, fileId);
     if (!file) return false;
     if (file.status !== 'deleting') {
-      const { error } = await supabaseAdmin
+      const { error } = await this.client
         .from('research_project_files')
         .update({ status: 'deleting' })
         .eq('id', fileId)
@@ -172,14 +170,14 @@ export class ResearchProjectFileRepository {
       if (error)
         throw new Error(`ResearchProjectFileRepository.delete mark failed: ${error.message}`);
     }
-    const { error: storageError } = await supabaseAdmin.storage
+    const { error: storageError } = await this.client.storage
       .from(BUCKET)
       .remove([file.storage_path]);
     if (storageError)
       throw new Error(
         `ResearchProjectFileRepository.delete storage failed: ${storageError.message}`,
       );
-    const { error } = await supabaseAdmin
+    const { error } = await this.client
       .from('research_project_files')
       .delete()
       .eq('id', fileId)
@@ -191,7 +189,7 @@ export class ResearchProjectFileRepository {
   }
 
   async removeProjectObjects(userId: string, projectId: string): Promise<void> {
-    const { error: markError } = await supabaseAdmin
+    const { error: markError } = await this.client
       .from('research_project_files')
       .update({ status: 'deleting' })
       .eq('user_id', userId)
@@ -200,7 +198,7 @@ export class ResearchProjectFileRepository {
       throw new Error(
         `ResearchProjectFileRepository.removeProjectObjects mark failed: ${markError.message}`,
       );
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await this.client
       .from('research_project_files')
       .select('storage_path')
       .eq('user_id', userId)
@@ -211,7 +209,7 @@ export class ResearchProjectFileRepository {
       );
     const paths = (data ?? []).map((file) => file.storage_path as string);
     if (paths.length === 0) return;
-    const { error: storageError } = await supabaseAdmin.storage.from(BUCKET).remove(paths);
+    const { error: storageError } = await this.client.storage.from(BUCKET).remove(paths);
     if (storageError)
       throw new Error(
         `ResearchProjectFileRepository.removeProjectObjects storage failed: ${storageError.message}`,
