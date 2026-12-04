@@ -1,3 +1,5 @@
+import { inflateRawSync } from 'node:zlib';
+
 export type SupportedDocumentMime =
   | 'application/pdf'
   | 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
@@ -98,11 +100,14 @@ function isValidDocxArchive(buffer: Buffer): boolean {
   let offset = directoryOffset;
   let expandedBytes = 0;
   const names = new Set<string>();
+  const localOffsets = new Set<number>();
+  const localRanges: Array<{ start: number; end: number }> = [];
   for (let index = 0; index < totalEntries; index += 1) {
     if (offset + 46 > directoryOffset + directorySize || buffer.readUInt32LE(offset) !== 0x02014b50)
       return false;
     const flags = buffer.readUInt16LE(offset + 8);
     const method = buffer.readUInt16LE(offset + 10);
+    const crc = buffer.readUInt32LE(offset + 16);
     const compressedSize = buffer.readUInt32LE(offset + 20);
     const uncompressedSize = buffer.readUInt32LE(offset + 24);
     const nameLength = buffer.readUInt16LE(offset + 28);
@@ -110,7 +115,11 @@ function isValidDocxArchive(buffer: Buffer): boolean {
     const entryCommentLength = buffer.readUInt16LE(offset + 32);
     const localHeaderOffset = buffer.readUInt32LE(offset + 42);
     const nextOffset = offset + 46 + nameLength + extraLength + entryCommentLength;
-    if (nextOffset > directoryOffset + directorySize || localHeaderOffset >= directoryOffset)
+    if (
+      nextOffset > directoryOffset + directorySize ||
+      localHeaderOffset + 30 > directoryOffset ||
+      localOffsets.has(localHeaderOffset)
+    )
       return false;
     if ((flags & 0x0001) !== 0 || ![0, 8].includes(method)) return false;
     if (uncompressedSize === 0xffffffff || compressedSize === 0xffffffff) return false;
@@ -124,8 +133,82 @@ function isValidDocxArchive(buffer: Buffer): boolean {
     )
       return false;
     names.add(name);
-    expandedBytes += uncompressedSize;
-    if (expandedBytes > MAX_DOCX_EXPANDED_SIZE) return false;
+
+    if (buffer.readUInt32LE(localHeaderOffset) !== 0x04034b50) return false;
+    const localFlags = buffer.readUInt16LE(localHeaderOffset + 6);
+    const localMethod = buffer.readUInt16LE(localHeaderOffset + 8);
+    const localCrc = buffer.readUInt32LE(localHeaderOffset + 14);
+    const localCompressedSize = buffer.readUInt32LE(localHeaderOffset + 18);
+    const localUncompressedSize = buffer.readUInt32LE(localHeaderOffset + 22);
+    const localNameLength = buffer.readUInt16LE(localHeaderOffset + 26);
+    const localExtraLength = buffer.readUInt16LE(localHeaderOffset + 28);
+    const localNameStart = localHeaderOffset + 30;
+    const localDataStart = localNameStart + localNameLength + localExtraLength;
+    const localNameEnd = localNameStart + localNameLength;
+    const localDataEnd = localDataStart + compressedSize;
+    if (
+      localFlags !== flags ||
+      localMethod !== method ||
+      localNameLength !== nameLength ||
+      localNameEnd > directoryOffset ||
+      localDataStart > directoryOffset ||
+      localDataEnd > directoryOffset ||
+      buffer.toString('utf8', localNameStart, localNameEnd) !== name ||
+      localCompressedSize === 0xffffffff ||
+      localUncompressedSize === 0xffffffff
+    )
+      return false;
+
+    if (uncompressedSize > MAX_DOCX_EXPANDED_SIZE - expandedBytes) return false;
+    let actualUncompressedSize: number;
+    try {
+      const compressedData = buffer.subarray(localDataStart, localDataEnd);
+      actualUncompressedSize =
+        method === 0
+          ? compressedData.length
+          : inflateRawSync(compressedData, {
+              maxOutputLength: MAX_DOCX_EXPANDED_SIZE - expandedBytes + 1,
+            }).length;
+    } catch {
+      return false;
+    }
+    if (actualUncompressedSize !== uncompressedSize) return false;
+
+    const hasDataDescriptor = (flags & 0x0008) !== 0;
+    if (hasDataDescriptor) {
+      if (
+        (localCrc !== 0 && localCrc !== crc) ||
+        (localCompressedSize !== 0 && localCompressedSize !== compressedSize) ||
+        (localUncompressedSize !== 0 && localUncompressedSize !== uncompressedSize)
+      )
+        return false;
+
+      const descriptorOffsets =
+        localDataEnd + 4 <= directoryOffset && buffer.readUInt32LE(localDataEnd) === 0x08074b50
+          ? [localDataEnd + 4, localDataEnd]
+          : [localDataEnd];
+      const matchingDescriptorOffset = descriptorOffsets.find(
+        (descriptorOffset) =>
+          descriptorOffset + 12 <= directoryOffset &&
+          buffer.readUInt32LE(descriptorOffset) === crc &&
+          buffer.readUInt32LE(descriptorOffset + 4) === compressedSize &&
+          buffer.readUInt32LE(descriptorOffset + 8) === uncompressedSize,
+      );
+      if (matchingDescriptorOffset === undefined) return false;
+      const descriptorLength = matchingDescriptorOffset - localDataEnd + 12;
+      localRanges.push({ start: localHeaderOffset, end: localDataEnd + descriptorLength });
+    } else {
+      if (
+        localCrc !== crc ||
+        localCompressedSize !== compressedSize ||
+        localUncompressedSize !== uncompressedSize
+      )
+        return false;
+      localRanges.push({ start: localHeaderOffset, end: localDataEnd });
+    }
+    localOffsets.add(localHeaderOffset);
+
+    expandedBytes += actualUncompressedSize;
     if (
       uncompressedSize > 1024 * 1024 &&
       (compressedSize === 0 || uncompressedSize / compressedSize > 1_000)
@@ -133,6 +216,11 @@ function isValidDocxArchive(buffer: Buffer): boolean {
       return false;
     if (/^(word\/vbaProject\.bin|word\/activeX\/|word\/embeddings\/)/i.test(name)) return false;
     offset = nextOffset;
+  }
+
+  localRanges.sort((left, right) => left.start - right.start);
+  for (let index = 1; index < localRanges.length; index += 1) {
+    if (localRanges[index]!.start < localRanges[index - 1]!.end) return false;
   }
 
   return (
