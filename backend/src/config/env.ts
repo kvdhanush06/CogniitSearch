@@ -74,6 +74,10 @@ const envSchema = z.object({
     .string()
     .default('true')
     .transform((val: string) => val === 'true'),
+  RUN_WORKERS_IN_API: z
+    .string()
+    .default('true')
+    .transform((val: string) => val === 'true'),
 
   SESSION_SECRET: z.string().min(32, { message: 'SESSION_SECRET must be at least 32 characters' }),
   GOOGLE_OAUTH_REDIRECT_URI: z

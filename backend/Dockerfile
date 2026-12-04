@@ -37,6 +37,7 @@ ENV NODE_ENV=production
 ENV PORT=4000
 ENV HOST=0.0.0.0
 ENV API_PREFIX=/api/v1
+ENV RUN_WORKERS_IN_API=false
 
 # Create a non-root user for the runtime.
 RUN addgroup -S app && adduser -S app -G app
@@ -58,7 +59,7 @@ USER app
 # Expose the API port.
 EXPOSE 4000
 
-# Healthcheck — the /health endpoint also reports queue stats.
+# Liveness check — use /ready from deployment orchestration to check Redis-backed queues.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
   CMD-SHELL wget --quiet --tries=1 --spider "http://localhost:4000${API_PREFIX}/health" || exit 1
 
