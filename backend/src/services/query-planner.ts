@@ -74,20 +74,35 @@ export function planResearchQueries(query: string, contextQuery = query): Resear
   return { intent: 'multi_part', queries };
 }
 
-/** Round-robin merge keeps each planned question represented before a branch contributes again. */
+const RRF_RANK_OFFSET = 60;
+
+/** Fuse bounded query-branch rankings while retaining first-seen metadata and stable ties. */
 export function mergePlannedResults<T extends { url: string }>(branches: T[][]): T[] {
-  const merged: T[] = [];
-  const seen = new Set<string>();
-  const maxLength = Math.max(0, ...branches.map((branch) => branch.length));
-  for (let index = 0; index < maxLength; index += 1) {
-    for (const branch of branches) {
-      const result = branch[index];
-      if (!result) continue;
+  const fused = new Map<string, { result: T; score: number; firstSeen: number }>();
+  let firstSeen = 0;
+
+  for (const branch of branches) {
+    const seenInBranch = new Set<string>();
+    branch.forEach((result, rank) => {
       const canonical = canonicalizeSearchUrl(result.url);
-      if (!canonical || seen.has(canonical)) continue;
-      seen.add(canonical);
-      merged.push({ ...result, url: canonical });
-    }
+      if (!canonical || seenInBranch.has(canonical)) return;
+      seenInBranch.add(canonical);
+
+      const current = fused.get(canonical);
+      const score = 1 / (RRF_RANK_OFFSET + rank + 1);
+      if (current) {
+        current.score += score;
+      } else {
+        fused.set(canonical, {
+          result: { ...result, url: canonical },
+          score,
+          firstSeen: firstSeen++,
+        });
+      }
+    });
   }
-  return merged;
+
+  return [...fused.values()]
+    .sort((a, b) => b.score - a.score || a.firstSeen - b.firstSeen)
+    .map(({ result }) => result);
 }
