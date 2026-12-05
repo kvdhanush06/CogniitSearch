@@ -21,7 +21,14 @@ function hash(value: string): string {
 export class MessageProvenanceRepository {
   constructor(private readonly client?: ProvenanceRpcClient) {}
 
-  async persistForMessage(userId: string, messageId: string, sources: Source[]): Promise<number> {
+  async persistForMessage(
+    userId: string,
+    messageId: string,
+    sources: Source[],
+    signal?: AbortSignal,
+    ensureWithinDeadline?: () => void,
+  ): Promise<number> {
+    signal?.throwIfAborted();
     if (sources.length === 0) return 0;
     if (sources.length > 50) throw new Error('Provenance source count exceeds the limit');
 
@@ -97,6 +104,8 @@ export class MessageProvenanceRepository {
     if (claimCount > 200) throw new Error('Provenance total claim count exceeds the limit');
 
     const client = this.client ?? (await defaultRpcClient());
+    signal?.throwIfAborted();
+    ensureWithinDeadline?.();
     const { data, error } = await client.rpc('persist_message_provenance', {
       p_user_id: userId,
       p_message_id: messageId,

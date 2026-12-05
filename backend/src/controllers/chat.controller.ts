@@ -399,35 +399,50 @@ async function runAsyncPipeline(opts: {
     write(payload);
   };
 
-  const orchestrator = new Orchestrator(writeAndCapture, async (result) => {
-    if (!convId || !result.ok) return;
-    try {
-      const sources = result.sources ?? [];
-      const context = {
-        query,
-        retrievedAt: result.retrievedAt,
-        sources,
-        totalSources: sources.length,
-        contextLength: sources.reduce((total, source) => total + source.content.length, 0),
-        metadata: { searchDuration: 0, crawlDuration: 0, rankingDuration: 0, totalDuration: 0 },
-      };
-      const assistantMessage = await messageRepository.createForUser(userId, {
-        conversation_id: convId,
-        role: 'assistant',
-        content: streamedAnswer,
-        sources: citationService
-          .buildSourceAttribution(
-            context,
-            citationService.extractCitations(streamedAnswer, context),
-          )
-          .map((source) => ({ ...source, snippet: source.evidence })),
-        model: env.GROQ_MODEL,
-      });
-      await persistProvenanceSafely(userId, assistantMessage.id, assistantMessage.sources ?? []);
-    } catch (err) {
-      logger.warn({ err }, 'Failed to persist assistant message');
-    }
-  });
+  const orchestrator = new Orchestrator(
+    writeAndCapture,
+    async (result, signal, ensureWithinDeadline) => {
+      if (!convId || !result.ok || signal.aborted) return;
+      try {
+        const sources = result.sources ?? [];
+        const context = {
+          query,
+          retrievedAt: result.retrievedAt,
+          sources,
+          totalSources: sources.length,
+          contextLength: sources.reduce((total, source) => total + source.content.length, 0),
+          metadata: { searchDuration: 0, crawlDuration: 0, rankingDuration: 0, totalDuration: 0 },
+        };
+        const assistantMessage = await messageRepository.createForUser(
+          userId,
+          {
+            conversation_id: convId,
+            role: 'assistant',
+            content: streamedAnswer,
+            sources: citationService
+              .buildSourceAttribution(
+                context,
+                citationService.extractCitations(streamedAnswer, context),
+              )
+              .map((source) => ({ ...source, snippet: source.evidence })),
+            model: env.GROQ_MODEL,
+          },
+          signal,
+          ensureWithinDeadline,
+        );
+        ensureWithinDeadline();
+        await persistProvenanceSafely(
+          userId,
+          assistantMessage.id,
+          assistantMessage.sources ?? [],
+          signal,
+          ensureWithinDeadline,
+        );
+      } catch (err) {
+        if (!signal.aborted) logger.warn({ err }, 'Failed to persist assistant message');
+      }
+    },
+  );
 
   let cancelled = false;
   res.on('close', () => {
@@ -588,11 +603,21 @@ async function persistProvenanceSafely(
   userId: string,
   messageId: string,
   sources: Source[],
+  signal?: AbortSignal,
+  ensureWithinDeadline?: () => void,
 ): Promise<void> {
   try {
-    await messageProvenanceRepository.persistForMessage(userId, messageId, sources);
+    await messageProvenanceRepository.persistForMessage(
+      userId,
+      messageId,
+      sources,
+      signal,
+      ensureWithinDeadline,
+    );
   } catch (err) {
-    logger.warn({ err, messageId }, 'Failed to persist normalized citation provenance');
+    if (!signal?.aborted) {
+      logger.warn({ err, messageId }, 'Failed to persist normalized citation provenance');
+    }
   }
 }
 
