@@ -98,7 +98,13 @@ export class MessageRepository {
     return created as Message;
   }
 
-  async createForUser(userId: string, data: CreateMessageData): Promise<Message> {
+  async createForUser(
+    userId: string,
+    data: CreateMessageData,
+    signal?: AbortSignal,
+    ensureWithinDeadline?: () => void,
+  ): Promise<Message> {
+    signal?.throwIfAborted();
     const { data: conversation, error: conversationError } = await supabaseAdmin
       .from(TABLES.CONVERSATIONS)
       .select('id')
@@ -115,6 +121,8 @@ export class MessageRepository {
       throw new Error('Conversation not found for authenticated user');
     }
 
+    signal?.throwIfAborted();
+    ensureWithinDeadline?.();
     return this.create(data);
   }
 

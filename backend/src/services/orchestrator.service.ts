@@ -2,17 +2,133 @@ import { Redis } from 'ioredis';
 import { QueueEvents } from 'bullmq';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
-import { searchQueue, crawlQueue, answerQueue } from '../queues/index.js';
-import { createProgressSubscriber, type RedisProgressSubscriber } from './progress.publisher.js';
-import { StreamSubscriber } from './stream.subscriber.js';
-import { streamSessionRegistry } from './stream-session.registry.js';
-import type { PipelineStage, StreamChunk, StreamChunkProgress } from './stream.types.js';
-import type { SearchJobResult, CrawlJobResult } from '../jobs/index.js';
+import type {
+  PipelineStage,
+  StreamChunk,
+  StreamChunkDone,
+  StreamChunkProgress,
+} from './stream.types.js';
+import type {
+  AnswerJobData,
+  CrawlJobData,
+  CrawlJobResult,
+  JobName,
+  SearchJobData,
+  SearchJobResult,
+} from '../jobs/index.js';
 import type { BuiltContext, SearchMode, SearchPipelineConfig } from './search.types.js';
 import { sourceCategory } from './search-filtering.js';
 import { isRemovableQueuedJobState } from './queue-cancellation.js';
 import { markResearchCancelled } from './research-cancellation.js';
+import { ResearchRunTimeoutError, RunDeadline, type DeadlineScheduler } from './run-deadline.js';
 import type { RankedResult, CrawledPage } from './search.types.js';
+
+interface OrchestratorJob {
+  id?: string;
+  returnvalue: unknown;
+  failedReason?: string;
+  getState(): Promise<string>;
+  remove(): Promise<void>;
+}
+
+interface OrchestratorQueue<Data> {
+  add(name: string, data: Data): Promise<OrchestratorJob>;
+  getJob(jobId: string): Promise<OrchestratorJob | undefined>;
+}
+
+interface OrchestratorQueueEvents {
+  waitUntilReady(): Promise<unknown>;
+  on(
+    event: 'completed',
+    listener: (event: { jobId: string; returnvalue: unknown }) => void,
+  ): unknown;
+  on(event: 'failed', listener: (event: { jobId: string; failedReason: string }) => void): unknown;
+  close(): Promise<void>;
+}
+
+interface OrchestratorSubscriber<Chunk> {
+  subscribe(jobId: string, onChunk: (chunk: Chunk) => void): Promise<void>;
+  close(): Promise<void>;
+}
+
+export interface OrchestratorDependencies {
+  queues: {
+    search: OrchestratorQueue<SearchJobData>;
+    crawl: OrchestratorQueue<CrawlJobData>;
+    answer: OrchestratorQueue<AnswerJobData>;
+  };
+  createQueueEvents(queueName: JobName): OrchestratorQueueEvents;
+  createProgressSubscriber(): OrchestratorSubscriber<StreamChunkProgress>;
+  createStreamSubscriber(): OrchestratorSubscriber<StreamChunk>;
+  registerAnswerJob(conversationId: string, messageId: string, answerJobId: string): Promise<void>;
+  publishCancellation(correlationId: string): Promise<void>;
+  close?(): Promise<void>;
+  scheduler: DeadlineScheduler;
+}
+
+const defaultScheduler: DeadlineScheduler<ReturnType<typeof setTimeout>> = {
+  now: () => performance.now(),
+  setTimeout,
+  clearTimeout,
+};
+
+class ClosableQueueEvents extends QueueEvents {
+  override async close(): Promise<void> {
+    // BullMQ's QueueEvents.close() waits for readiness before disconnecting.
+    if (this.connection.status === 'initializing') await this.connection.close(true);
+    await super.close();
+  }
+}
+
+async function createDefaultDependencies(): Promise<OrchestratorDependencies> {
+  // These modules own Redis singletons. Load them only for the production adapter.
+  const [
+    { searchQueue, crawlQueue, answerQueue },
+    { createProgressSubscriber },
+    { StreamSubscriber },
+    { streamSessionRegistry },
+  ] = await Promise.all([
+    import('../queues/index.js'),
+    import('./progress.publisher.js'),
+    import('./stream.subscriber.js'),
+    import('./stream-session.registry.js'),
+  ]);
+  const connection = {
+    host: env.REDIS_HOST,
+    port: env.REDIS_PORT,
+    password: env.REDIS_PASSWORD || undefined,
+    db: env.REDIS_DB,
+  };
+  const jobClient = new Redis({
+    ...connection,
+    maxRetriesPerRequest: 3,
+    enableReadyCheck: true,
+  });
+  jobClient.on('error', (err: Error) =>
+    logger.error({ err: err.message }, 'Orchestrator job client error'),
+  );
+  return {
+    queues: { search: searchQueue, crawl: crawlQueue, answer: answerQueue },
+    createQueueEvents(queueName) {
+      return new ClosableQueueEvents(queueName, { connection }).on('error', (err) => {
+        logger.warn({ err, queueName }, 'Orchestrator queue events error');
+      });
+    },
+    createProgressSubscriber,
+    createStreamSubscriber: () => new StreamSubscriber(),
+    registerAnswerJob: (conversationId, messageId, answerJobId) =>
+      streamSessionRegistry.register(conversationId, messageId, answerJobId),
+    publishCancellation: (correlationId) => markResearchCancelled(jobClient, correlationId),
+    async close() {
+      try {
+        await jobClient.quit();
+      } catch {
+        jobClient.disconnect();
+      }
+    },
+    scheduler: defaultScheduler,
+  };
+}
 
 const STAGE_LABELS: Record<PipelineStage, string> = {
   search: 'Understanding the question and searching sources…',
@@ -29,6 +145,9 @@ const STAGE_LABELS: Record<PipelineStage, string> = {
 // Groq's 32K request limit. Without this cap a single beefy page can
 // push the request past the limit and return 413.
 const MAX_SOURCE_CHARS = 3000;
+const RUN_TIMEOUT_MS = 15 * 60 * 1000;
+const STAGE_TIMEOUT_MS = 5 * 60 * 1000;
+const USER_CANCELLED = Symbol('Request cancelled');
 
 /**
  * Per-request orchestrator. Owns the search → crawl → answer chain for a
@@ -51,45 +170,32 @@ const MAX_SOURCE_CHARS = 3000;
  * during enqueue), the orchestrator surfaces the error to the SSE.
  */
 export class Orchestrator {
-  private cancelled = false;
+  private readonly cancellation = new AbortController();
+  private timedOut = false;
   private activeCorrelationId: string | null = null;
   private cancellationWrite: Promise<void> | null = null;
+  private currentJob: OrchestratorJob | null = null;
   // Fresh subscriber per stage — ioredis won't let one connection toggle
   // between subscribe and regular commands cleanly mid-flight.
-  private progressSubs: RedisProgressSubscriber[] = [];
-  private streamSub: StreamSubscriber | null = null;
-  // We use a second ioredis connection for the `Job#getState` polling.
-  // BullMQ is fine with reusing the app's ioredis for state reads.
-  private jobClient: Redis;
+  private progressSubs: OrchestratorSubscriber<StreamChunkProgress>[] = [];
+  private streamSub: OrchestratorSubscriber<StreamChunk> | null = null;
+  private dependencies: Promise<OrchestratorDependencies> | null = null;
 
   constructor(
     private readonly write: (chunk: StreamChunk) => void,
-    private readonly onComplete: (result: OrchestratorResult) => Promise<void> | void,
-  ) {
-    this.jobClient = new Redis({
-      host: env.REDIS_HOST,
-      port: env.REDIS_PORT,
-      password: env.REDIS_PASSWORD || undefined,
-      db: env.REDIS_DB,
-      maxRetriesPerRequest: 3,
-      enableReadyCheck: true,
-    });
-    this.jobClient.on('error', (err: Error) =>
-      logger.error({ err: err.message }, 'Orchestrator job client error'),
-    );
-  }
+    private readonly onComplete: (
+      result: OrchestratorResult,
+      signal: AbortSignal,
+      ensureWithinDeadline: () => void,
+    ) => Promise<void> | void,
+    private readonly injectedDependencies?: OrchestratorDependencies,
+  ) {}
 
-  /** Signal the orchestrator to stop after the current await returns. */
+  /** Stop orchestration and signal workers for this request. */
   cancel(): void {
-    this.cancelled = true;
-    if (this.activeCorrelationId) {
-      const correlationId = this.activeCorrelationId;
-      this.cancellationWrite = markResearchCancelled(this.jobClient, correlationId).catch(
-        (error: unknown) => {
-          logger.warn({ error, correlationId }, 'Could not publish run cancellation');
-        },
-      );
-    }
+    if (this.timedOut || this.cancellation.signal.aborted) return;
+    this.cancellation.abort(USER_CANCELLED);
+    this.publishCancellation();
   }
 
   /** Run the full chain. Resolves when the answer is `done` or an error fires. */
@@ -109,15 +215,34 @@ export class Orchestrator {
     messages?: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
     onAnswerJobId?: (answerJobId: string) => Promise<void>;
   }): Promise<OrchestratorResult> {
+    const scheduler = this.injectedDependencies?.scheduler ?? defaultScheduler;
+    const startedAt = scheduler.now();
+    const deadlineAt = startedAt + RUN_TIMEOUT_MS;
+    const deadline = new RunDeadline(deadlineAt, {
+      now: () => scheduler.now(),
+      setTimeout: (callback, delayMs) =>
+        scheduler.setTimeout(() => {
+          // Abort completion work in the timer callback, before it can resume ahead of run's catch.
+          if (scheduler.now() >= deadlineAt) this.cancellation.abort(new ResearchRunTimeoutError());
+          callback();
+        }, delayMs),
+      clearTimeout: (handle) => scheduler.clearTimeout(handle),
+    });
+    const durationMs = () => Math.round(scheduler.now() - startedAt);
     const correlationId = `corr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     this.activeCorrelationId = correlationId;
-    const startedAt = Date.now();
     logger.info({ correlationId, queryLength: opts.query.length }, 'Orchestrator.run START');
 
     try {
+      this.checkRunning(deadline);
+      this.dependencies = this.injectedDependencies
+        ? Promise.resolve(this.injectedDependencies)
+        : createDefaultDependencies();
+      const dependencies = this.dependencies;
+      const deps = await this.awaitBoundary(deadline, () => dependencies);
+
       // --- Stage 1: search ---
-      if (this.cancelled) return this.aborted();
-      const searchJob = await searchQueue.add('search', {
+      const searchId = await this.enqueue(deadline, deps.queues.search, 'search', {
         query: opts.query,
         userId: opts.userId,
         conversationId: opts.conversationId,
@@ -132,23 +257,20 @@ export class Orchestrator {
         // Same shape as the answer job's history; capped by the caller.
         messages: opts.messages ?? [],
       });
-      const searchId = searchJob.id ?? '';
       logger.info({ correlationId, searchId }, 'Orchestrator: search job enqueued');
 
-      const searchProgressSub = createProgressSubscriber();
+      const searchProgressSub = deps.createProgressSubscriber();
       this.progressSubs.push(searchProgressSub);
-      await searchProgressSub.subscribe(searchId, (p) => this.write(p));
+      await this.awaitBoundary(deadline, () =>
+        searchProgressSub.subscribe(searchId, (chunk) => this.forward(deadline, chunk)),
+      );
       this.emit('search', STAGE_LABELS.search);
 
-      const searchResult = await this.awaitJob<SearchJobResult>('search', searchId);
+      const searchResult = await this.awaitJob<SearchJobResult>(deadline, deps, 'search', searchId);
       logger.info(
-        { correlationId, searchId, hasResult: !!searchResult, cancelled: this.cancelled },
+        { correlationId, searchId, hasResult: !!searchResult },
         'Orchestrator: search awaitJob returned',
       );
-      if (this.cancelled) {
-        logger.warn({ correlationId }, 'Orchestrator: cancelled after search');
-        return this.aborted();
-      }
       if (!searchResult) {
         logger.warn(
           { correlationId, searchId },
@@ -171,7 +293,7 @@ export class Orchestrator {
         this.fail('No URLs to crawl after ranking');
         return this.failed();
       }
-      const crawlJob = await crawlQueue.add('crawl', {
+      const crawlId = await this.enqueue(deadline, deps.queues.crawl, 'crawl', {
         urls,
         userId: opts.userId,
         conversationId: opts.conversationId,
@@ -180,17 +302,17 @@ export class Orchestrator {
         createdAt: new Date().toISOString(),
         extractContent: true,
       });
-      const crawlId = crawlJob.id ?? '';
 
       // Use a fresh subscriber for crawl stage (don't reuse the search one;
       // ioredis pub/sub clients are sticky).
-      const crawlProgressSub = createProgressSubscriber();
+      const crawlProgressSub = deps.createProgressSubscriber();
       this.progressSubs.push(crawlProgressSub);
-      await crawlProgressSub.subscribe(crawlId, (p) => this.write(p));
+      await this.awaitBoundary(deadline, () =>
+        crawlProgressSub.subscribe(crawlId, (chunk) => this.forward(deadline, chunk)),
+      );
       this.emit('crawl', `Reading ${urls.length} pages…`, urls.length);
 
-      const crawlResult = await this.awaitJob<CrawlJobResult>('crawl', crawlId);
-      if (this.cancelled) return this.aborted();
+      const crawlResult = await this.awaitJob<CrawlJobResult>(deadline, deps, 'crawl', crawlId);
       if (!crawlResult) {
         this.fail('Crawl job failed');
         return this.failed();
@@ -277,7 +399,7 @@ export class Orchestrator {
 
       // --- Stage 3: answer ---
       logger.info({ correlationId, sources: builtContext.sources.length }, 'Enqueuing answer job');
-      const answerJob = await answerQueue.add('answer', {
+      const answerId = await this.enqueue(deadline, deps.queues.answer, 'answer', {
         query: opts.query,
         context: builtContext,
         userId: opts.userId,
@@ -292,41 +414,49 @@ export class Orchestrator {
         mode: opts.mode,
         stream: true,
       });
-      const answerId = answerJob.id ?? '';
 
       // Register the (conversationId, messageId) → answerJobId mapping
       // so the reattach SSE endpoint can rejoin this stream after a
       // route change or hard reload. Best-effort — the original POST
       // is unaffected by a failed SET.
-      if (opts.conversationId && opts.messageId && answerId) {
-        await streamSessionRegistry.register(opts.conversationId, opts.messageId, answerId);
+      const { conversationId, messageId, onAnswerJobId } = opts;
+      if (conversationId && messageId && answerId) {
+        await this.awaitBoundary(deadline, () =>
+          deps.registerAnswerJob(conversationId, messageId, answerId),
+        );
       }
-      if (opts.onAnswerJobId && answerId) await opts.onAnswerJobId(answerId);
+      if (onAnswerJobId && answerId) {
+        await this.awaitBoundary(deadline, () => onAnswerJobId(answerId));
+      }
 
       // Subscribe to the answer worker's stream channel.
       logger.info({ answerId, correlationId }, 'Subscribing to answer stream channel');
-      this.streamSub = new StreamSubscriber();
-      let answerAnswered = false;
-      await this.streamSub.subscribe(answerId, (chunk) => {
-        this.write(chunk);
-        if (chunk.type === 'done' || chunk.type === 'error') answerAnswered = true;
+      const streamSub = deps.createStreamSubscriber();
+      this.streamSub = streamSub;
+      let finishAnswerStream!: (chunk: StreamChunkDone) => void;
+      const answerStreamFinished = new Promise<StreamChunkDone>((resolve) => {
+        finishAnswerStream = resolve;
       });
+      await this.awaitBoundary(deadline, () =>
+        streamSub.subscribe(answerId, (chunk) => {
+          if (chunk.type === 'done') {
+            finishAnswerStream(chunk);
+          } else {
+            this.forward(deadline, chunk);
+          }
+        }),
+      );
       this.emit('answer', STAGE_LABELS.answer);
 
       // Wait for the answer job to reach a terminal state.
-      const answerResult = await this.awaitJob('answer', answerId);
-      if (this.cancelled) return this.aborted();
+      const answerResult = await this.awaitJob(deadline, deps, 'answer', answerId);
       if (!answerResult) {
         this.fail('Answer job failed');
         return this.failed();
       }
 
-      // Belt-and-suspenders: the stream subscriber usually fires first,
-      // but wait for the terminal frame before resolving.
-      while (!answerAnswered) {
-        await sleep(50);
-        if (this.cancelled) return this.aborted();
-      }
+      // The worker can send its success frame before the job reaches completed.
+      const done = await this.awaitBoundary(deadline, () => answerStreamFinished);
 
       this.emit('citation', 'Citations ready');
       const result: OrchestratorResult = {
@@ -337,19 +467,123 @@ export class Orchestrator {
         sources: builtContext.sources,
         retrievedAt: builtContext.retrievedAt,
         correlationId,
-        durationMs: Date.now() - startedAt,
+        durationMs: durationMs(),
       };
-      await this.onComplete(result);
+      await this.awaitBoundary(deadline, async () =>
+        this.onComplete(result, this.cancellation.signal, () => this.checkRunning(deadline)),
+      );
+      this.checkRunning(deadline);
+      this.write(done);
       return result;
     } catch (err) {
+      if (err instanceof ResearchRunTimeoutError) {
+        this.timedOut = true;
+        this.cancellation.abort(err);
+        this.publishCancellation();
+        if (this.currentJob) void this.removeQueuedJob(this.currentJob);
+        logger.warn({ correlationId, jobId: this.currentJob?.id }, 'Research run timed out');
+        this.fail(err.code);
+        return { ok: false, error: err.code, durationMs: durationMs() };
+      }
+      if (err === USER_CANCELLED) {
+        if (this.currentJob) void this.removeQueuedJob(this.currentJob);
+        return this.aborted();
+      }
       const message = err instanceof Error ? err.message : 'Pipeline failed';
       const stack = err instanceof Error ? err.stack : undefined;
       logger.error({ err: message, stack }, 'Orchestrator failed');
       this.write({ type: 'error', error: message });
-      return { ok: false, error: message, durationMs: Date.now() - startedAt };
+      return { ok: false, error: message, durationMs: durationMs() };
     } finally {
-      await this.cleanup();
       this.activeCorrelationId = null;
+      // The stream result is final. A stuck unsubscribe or Redis quit cannot delay it.
+      void this.cleanup().catch((err: unknown) => {
+        logger.debug({ err, correlationId }, 'Orchestrator cleanup failed');
+      });
+    }
+  }
+
+  private checkRunning(deadline: RunDeadline): void {
+    this.cancellation.signal.throwIfAborted();
+    if (this.timedOut || deadline.expired()) {
+      const timeout = new ResearchRunTimeoutError();
+      this.cancellation.abort(timeout);
+      throw timeout;
+    }
+  }
+
+  private async awaitBoundary<T>(deadline: RunDeadline, operation: () => Promise<T>): Promise<T> {
+    this.checkRunning(deadline);
+    const signal = this.cancellation.signal;
+    let stop!: () => void;
+    const pending = new Promise<T>((resolve, reject) => {
+      stop = () => reject(signal.reason);
+      signal.addEventListener('abort', stop, { once: true });
+      // Observe even a late rejection from a queue request or callback.
+      void operation().then(resolve, reject);
+    });
+    try {
+      const result = await deadline.race(pending);
+      this.checkRunning(deadline);
+      return result;
+    } finally {
+      signal.removeEventListener('abort', stop);
+    }
+  }
+
+  private async enqueue<Data>(
+    deadline: RunDeadline,
+    queue: OrchestratorQueue<Data>,
+    name: JobName,
+    data: Data,
+  ): Promise<string> {
+    let pendingJob: Promise<OrchestratorJob> | undefined;
+    try {
+      const job = await this.awaitBoundary(deadline, () => {
+        this.currentJob = null;
+        pendingJob = queue.add(name, data);
+        return pendingJob;
+      });
+      this.currentJob = job;
+      return job.id ?? '';
+    } catch (err) {
+      if (err instanceof ResearchRunTimeoutError || err === USER_CANCELLED) {
+        // The queue add cannot be aborted and may return a job after we have stopped.
+        void pendingJob?.then(
+          (job) => this.removeQueuedJob(job),
+          () => undefined,
+        );
+      }
+      throw err;
+    }
+  }
+
+  private publishCancellation(): void {
+    const correlationId = this.activeCorrelationId;
+    if (!correlationId || !this.dependencies || this.cancellationWrite) return;
+    this.cancellationWrite = this.dependencies
+      .then((deps) => deps.publishCancellation(correlationId))
+      .catch((error: unknown) => {
+        logger.warn({ error, correlationId }, 'Could not publish run cancellation');
+      });
+  }
+
+  private async removeQueuedJob(job: OrchestratorJob): Promise<void> {
+    try {
+      if (isRemovableQueuedJobState(await job.getState())) await job.remove();
+    } catch (error) {
+      logger.debug({ jobId: job.id, error }, 'Could not remove cancelled queued job');
+    }
+  }
+
+  private forward(deadline: RunDeadline, chunk: StreamChunk): void {
+    if (
+      this.activeCorrelationId &&
+      !this.timedOut &&
+      !this.cancellation.signal.aborted &&
+      !deadline.expired()
+    ) {
+      this.write(chunk);
     }
   }
 
@@ -368,175 +602,100 @@ export class Orchestrator {
     this.write({ type: 'error', error: message });
   }
 
-  private async awaitJob<T>(queueName: string, jobId: string): Promise<T | null> {
-    const queue =
-      queueName === 'search' ? searchQueue : queueName === 'crawl' ? crawlQueue : answerQueue;
-
-    // Race-free wait: subscribe to queue events BEFORE checking the
-    // current job state. If the job completes between subscribe and
-    // state check, the listener catches the event. If it already
-    // completed before subscribe, the state check returns the value
-    // directly. The previous order (check first, then subscribe) had a
-    // window where a fast worker could finish in between and the wait
-    // would hang or resolve with null.
-    const queueEvents = new QueueEvents(queueName, {
-      connection: {
-        host: env.REDIS_HOST,
-        port: env.REDIS_PORT,
-        password: env.REDIS_PASSWORD || undefined,
-        db: env.REDIS_DB,
-      },
-    });
+  private async awaitJob<T>(
+    deadline: RunDeadline,
+    deps: OrchestratorDependencies,
+    queueName: JobName,
+    jobId: string,
+  ): Promise<T | null> {
+    this.checkRunning(deadline);
+    const scheduler = deps.scheduler;
+    const waitStartedAt = scheduler.now();
+    const stageDeadline =
+      deadline.remainingMs() <= STAGE_TIMEOUT_MS
+        ? deadline
+        : new RunDeadline(waitStartedAt + STAGE_TIMEOUT_MS, scheduler);
+    const queue = deps.queues[queueName];
+    const queueEvents = deps.createQueueEvents(queueName);
+    let waiting = true;
+    let result: T | null = null;
+    let close: Promise<void>;
 
     try {
-      await queueEvents.waitUntilReady();
+      result = await this.awaitBoundary(stageDeadline, async () => {
+        await queueEvents.waitUntilReady();
+        if (!waiting) return null;
+        this.checkRunning(stageDeadline);
 
-      const result = await new Promise<T | null>((resolve) => {
-        let settled = false;
-        const finishIf = (value: T | null) => {
-          if (settled) return;
-          settled = true;
-          resolve(value);
-        };
-
-        // 1. Attach listeners FIRST — before we read state.
-        const onCompleted = ({
-          jobId: jid,
-          returnvalue,
-        }: {
-          jobId: string;
-          returnvalue: unknown;
-        }) => {
-          if (jid !== jobId) return;
-          try {
-            const parsed = typeof returnvalue === 'string' ? JSON.parse(returnvalue) : returnvalue;
-            finishIf((parsed as T) ?? null);
-          } catch {
-            finishIf(null);
-          }
-        };
-        const onFailed = ({
-          jobId: jid,
-          failedReason,
-        }: {
-          jobId: string;
-          failedReason: string;
-        }) => {
-          if (jid !== jobId) return;
-          logger.warn({ queueName, jobId, failedReason }, 'awaitJob: queue event failed');
-          finishIf(null);
-        };
-        queueEvents.on('completed', onCompleted);
-        queueEvents.on('failed', onFailed);
-
-        // 2. Now check current state — covers the case where the job
-        //    finished BEFORE we subscribed.
-        void (async () => {
-          try {
-            const existing = await queue.getJob(jobId);
-            if (!existing) return; // listener will catch a future event
-            const state = await existing.getState();
-            if (state === 'completed') {
-              finishIf((existing.returnvalue as T) ?? null);
-            } else if (state === 'failed') {
-              logger.warn(
-                { queueName, jobId, failedReason: existing.failedReason },
-                'awaitJob: job already failed at subscribe time',
-              );
-              finishIf(null);
+        return new Promise<T | null>((resolve) => {
+          // Listen before reading state so a fast worker cannot finish in between.
+          queueEvents.on('completed', ({ jobId: eventJobId, returnvalue }) => {
+            if (!waiting || eventJobId !== jobId) return;
+            try {
+              const parsed =
+                typeof returnvalue === 'string' ? JSON.parse(returnvalue) : returnvalue;
+              resolve((parsed as T) ?? null);
+            } catch {
+              resolve(null);
             }
-            // else: still running — listeners will fire.
-          } catch (err) {
-            logger.warn(
-              { queueName, jobId, err: String(err) },
-              'awaitJob: initial state read failed',
-            );
-            // Don't settle here — listeners may still fire.
-          }
-        })();
-
-        // 3. Cancellation poller + hard timeout.
-        const cancelTimer = setInterval(() => {
-          if (this.cancelled) {
-            clearInterval(cancelTimer);
-            // A job that has not started can be safely removed. Active
-            // workers may finish their current provider/crawl call, then
-            // this orchestrator stops before scheduling the next stage.
-            void queue
-              .getJob(jobId)
-              .then(async (job) => {
-                if (!job) return;
-                const state = await job.getState();
-                if (isRemovableQueuedJobState(state)) await job.remove();
-              })
-              .catch((error: unknown) => {
-                logger.debug({ queueName, jobId, error }, 'Could not remove cancelled queued job');
-              });
-            finishIf(null);
-          }
-        }, 250);
-        const hardTimeout = setTimeout(
-          () => {
-            clearInterval(cancelTimer);
-            logger.warn({ queueName, jobId }, 'awaitJob: 5-min hard timeout');
-            finishIf(null);
-          },
-          5 * 60 * 1000,
-        );
-        // When settled, clear the cleanup timers.
-        const originalFinish = finishIf;
-        // (Can't easily wrap finishIf since we use it via closure above.
-        //  The hard timeout will be a no-op once settled, but we still
-        //  want to clear it to free the event loop reference.)
-        void originalFinish;
-        Promise.resolve().then(() => {
-          // Once a value is settled, sweep the timers from the next tick.
-          const checkSwept = setInterval(() => {
-            if (settled) {
-              clearInterval(cancelTimer);
-              clearTimeout(hardTimeout);
-              clearInterval(checkSwept);
-            }
-          }, 100);
+          });
+          queueEvents.on('failed', ({ jobId: eventJobId, failedReason }) => {
+            if (!waiting || eventJobId !== jobId) return;
+            logger.warn({ queueName, jobId, failedReason }, 'awaitJob: queue event failed');
+            resolve(null);
+          });
+          void queue
+            .getJob(jobId)
+            .then(async (existing) => {
+              if (!waiting || !existing) return;
+              const state = await existing.getState();
+              if (!waiting) return;
+              if (state === 'completed') {
+                // The snapshot may have been read before the worker saved its result.
+                const completed =
+                  existing.returnvalue == null ? await queue.getJob(jobId) : existing;
+                if (waiting && completed) resolve((completed.returnvalue as T) ?? null);
+              } else if (state === 'failed') {
+                logger.warn(
+                  { queueName, jobId, failedReason: existing.failedReason },
+                  'awaitJob: job already failed at subscribe time',
+                );
+                resolve(null);
+              }
+            })
+            .catch((err: unknown) => {
+              // The listeners can still receive a terminal event if the read fails.
+              logger.warn({ queueName, jobId, err }, 'awaitJob: initial state read failed');
+            });
         });
       });
-
-      return result;
     } catch (err) {
+      if (err instanceof ResearchRunTimeoutError || err === USER_CANCELLED) throw err;
       logger.warn({ err, queueName, jobId }, 'awaitJob error');
-      return null;
     } finally {
-      try {
-        await queueEvents.close();
-      } catch {
-        // ignore
-      }
+      waiting = false;
+      close = closeResource(queueEvents);
     }
+    await this.awaitBoundary(deadline, () => close);
+    return result;
   }
 
   private async cleanup(): Promise<void> {
-    for (const sub of this.progressSubs) {
-      try {
-        await sub.close();
-      } catch {
-        // ignore
-      }
-    }
-    this.progressSubs = [];
+    const closing = this.progressSubs.splice(0).map(closeResource);
     if (this.streamSub) {
-      try {
-        await this.streamSub.close();
-      } catch {
-        // ignore
-      }
+      closing.push(closeResource(this.streamSub));
       this.streamSub = null;
     }
-    if (this.cancellationWrite) await this.cancellationWrite;
-    try {
-      await this.jobClient.quit();
-    } catch {
-      this.jobClient.disconnect();
-    }
+    const dependencies = this.dependencies;
+    this.dependencies = null;
+    this.currentJob = null;
+    const closeDependencies = async () => {
+      await this.cancellationWrite;
+      const deps = await dependencies;
+      await deps?.close?.();
+    };
+    closing.push(closeDependencies().catch(() => undefined));
+    await Promise.all(closing);
   }
 
   private aborted(): OrchestratorResult {
@@ -561,8 +720,12 @@ export interface OrchestratorResult {
   error?: string;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms));
+async function closeResource(resource: { close(): Promise<void> }): Promise<void> {
+  try {
+    await resource.close();
+  } catch {
+    // Closing a subscriber is best-effort.
+  }
 }
 
 const STAGE_ORDER: PipelineStage[] = ['search', 'rank', 'crawl', 'context', 'answer', 'citation'];
