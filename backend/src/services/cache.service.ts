@@ -1,4 +1,3 @@
-import { redis } from '../config/redis.js';
 import { logger } from '../config/logger.js';
 import { cacheKeyDigest } from './cache-key.js';
 
@@ -42,11 +41,27 @@ export interface CacheService {
   getOrSet<T>(role: CacheRole, keyParts: string[], loader: () => Promise<T>): Promise<T>;
 }
 
-class RedisCacheService implements CacheService {
+interface CacheRedisClient {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string, expiryMode: 'EX', ttlSeconds: number): Promise<unknown>;
+  del(key: string): Promise<unknown>;
+}
+
+export class RedisCacheService implements CacheService {
+  private readonly inFlightLoads = new Map<string, Promise<unknown>>();
+
+  constructor(private readonly redisClient?: CacheRedisClient) {}
+
+  private async getRedisClient(): Promise<CacheRedisClient> {
+    if (this.redisClient) return this.redisClient;
+    const { redis } = await import('../config/redis.js');
+    return redis;
+  }
+
   async get<T>(role: CacheRole, keyParts: string[]): Promise<T | null> {
     const key = `${namespaceFor(role)}${cacheKeyDigest(keyParts)}`;
     try {
-      const raw = await redis.get(key);
+      const raw = await (await this.getRedisClient()).get(key);
       if (!raw) return null;
       return JSON.parse(raw) as T;
     } catch (err) {
@@ -59,7 +74,7 @@ class RedisCacheService implements CacheService {
     const key = `${namespaceFor(role)}${cacheKeyDigest(keyParts)}`;
     const ttl = ttlSeconds ?? DEFAULT_TTL_SECONDS[role];
     try {
-      await redis.set(key, JSON.stringify(value), 'EX', ttl);
+      await (await this.getRedisClient()).set(key, JSON.stringify(value), 'EX', ttl);
     } catch (err) {
       logger.warn({ err, key, role }, 'Cache set failed');
     }
@@ -68,7 +83,7 @@ class RedisCacheService implements CacheService {
   async delete(role: CacheRole, keyParts: string[]): Promise<void> {
     const key = `${namespaceFor(role)}${cacheKeyDigest(keyParts)}`;
     try {
-      await redis.del(key);
+      await (await this.getRedisClient()).del(key);
     } catch (err) {
       logger.warn({ err, key, role }, 'Cache delete failed');
     }
@@ -80,9 +95,28 @@ class RedisCacheService implements CacheService {
       logger.debug({ role }, 'Cache hit');
       return cached;
     }
-    const value = await loader();
-    await this.set(role, keyParts, value);
-    return value;
+
+    const flightKey = `${role}:${cacheKeyDigest(keyParts)}`;
+    const current = this.inFlightLoads.get(flightKey);
+    if (current) return current as Promise<T>;
+
+    // Defer loader execution until after the promise is registered so even
+    // synchronous loader work cannot race a second caller in this process.
+    const pending = Promise.resolve()
+      .then(loader)
+      .then(async (value) => {
+        await this.set(role, keyParts, value);
+        return value;
+      });
+    this.inFlightLoads.set(flightKey, pending);
+
+    try {
+      return (await pending) as T;
+    } finally {
+      if (this.inFlightLoads.get(flightKey) === pending) {
+        this.inFlightLoads.delete(flightKey);
+      }
+    }
   }
 }
 
