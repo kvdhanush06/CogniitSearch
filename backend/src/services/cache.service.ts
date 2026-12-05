@@ -34,11 +34,17 @@ export interface CacheService {
   set<T>(role: CacheRole, keyParts: string[], value: T, ttlSeconds?: number): Promise<void>;
   delete(role: CacheRole, keyParts: string[]): Promise<void>;
   /**
-   * Read-through: returns the cached value if present, otherwise calls
-   * `loader()`, stores its result, and returns it. `loader` is only
-   * invoked on miss.
+   * Read-through: returns a cached value if present. Concurrent misses in
+   * this process share one loader and cache write. Each caller signal only
+   * cancels that caller's wait; the loader signal aborts after the last
+   * waiter cancels.
    */
-  getOrSet<T>(role: CacheRole, keyParts: string[], loader: () => Promise<T>): Promise<T>;
+  getOrSet<T>(
+    role: CacheRole,
+    keyParts: string[],
+    loader: (sharedSignal: AbortSignal) => Promise<T>,
+    callerSignal?: AbortSignal,
+  ): Promise<T>;
 }
 
 interface CacheRedisClient {
@@ -47,8 +53,52 @@ interface CacheRedisClient {
   del(key: string): Promise<unknown>;
 }
 
+interface CacheFlight<T> {
+  controller: AbortController;
+  promise: Promise<T>;
+  waiters: Set<symbol>;
+  abandoned: boolean;
+  settled: boolean;
+}
+
+function abortReason(signal: AbortSignal): unknown {
+  return signal.reason ?? new DOMException('Cache request canceled', 'AbortError');
+}
+
+function withAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(abortReason(signal));
+
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const cleanup = (): void => signal.removeEventListener('abort', onAbort);
+    const onAbort = (): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(abortReason(signal));
+    };
+
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(value);
+      },
+      (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(error);
+      },
+    );
+  });
+}
+
 export class RedisCacheService implements CacheService {
-  private readonly inFlightLoads = new Map<string, Promise<unknown>>();
+  private readonly inFlightLoads = new Map<string, CacheFlight<unknown>>();
 
   constructor(private readonly redisClient?: CacheRedisClient) {}
 
@@ -89,34 +139,125 @@ export class RedisCacheService implements CacheService {
     }
   }
 
-  async getOrSet<T>(role: CacheRole, keyParts: string[], loader: () => Promise<T>): Promise<T> {
-    const cached = await this.get<T>(role, keyParts);
+  async getOrSet<T>(
+    role: CacheRole,
+    keyParts: string[],
+    loader: (sharedSignal: AbortSignal) => Promise<T>,
+    callerSignal?: AbortSignal,
+  ): Promise<T> {
+    if (callerSignal?.aborted) throw abortReason(callerSignal);
+
+    const cached = await withAbort(this.get<T>(role, keyParts), callerSignal);
     if (cached !== null) {
       logger.debug({ role }, 'Cache hit');
       return cached;
     }
 
     const flightKey = `${role}:${cacheKeyDigest(keyParts)}`;
-    const current = this.inFlightLoads.get(flightKey);
-    if (current) return current as Promise<T>;
-
-    // Defer loader execution until after the promise is registered so even
-    // synchronous loader work cannot race a second caller in this process.
-    const pending = Promise.resolve()
-      .then(loader)
-      .then(async (value) => {
-        await this.set(role, keyParts, value);
-        return value;
-      });
-    this.inFlightLoads.set(flightKey, pending);
-
-    try {
-      return (await pending) as T;
-    } finally {
-      if (this.inFlightLoads.get(flightKey) === pending) {
-        this.inFlightLoads.delete(flightKey);
-      }
+    let flight = this.inFlightLoads.get(flightKey) as CacheFlight<T> | undefined;
+    if (!flight || flight.abandoned) {
+      flight = {
+        controller: new AbortController(),
+        promise: Promise.resolve(undefined as T),
+        waiters: new Set(),
+        abandoned: false,
+        settled: false,
+      };
+      this.inFlightLoads.set(flightKey, flight);
+      this.startFlight(flightKey, role, keyParts, flight, loader);
     }
+
+    return this.waitForFlight(flight, flightKey, callerSignal);
+  }
+
+  private startFlight<T>(
+    flightKey: string,
+    role: CacheRole,
+    keyParts: string[],
+    flight: CacheFlight<T>,
+    loader: (sharedSignal: AbortSignal) => Promise<T>,
+  ): void {
+    let removeAbortListener: () => void = () => {};
+    const loaderAborted = new Promise<T>((_, reject) => {
+      const rejectForAbort = (): void => reject(abortReason(flight.controller.signal));
+      if (flight.controller.signal.aborted) {
+        rejectForAbort();
+        return;
+      }
+      flight.controller.signal.addEventListener('abort', rejectForAbort, { once: true });
+      removeAbortListener = (): void =>
+        flight.controller.signal.removeEventListener('abort', rejectForAbort);
+    });
+
+    // Defer loader execution until the registry entry and first waiter exist.
+    const operation = Promise.resolve().then(() => loader(flight.controller.signal));
+    flight.promise = Promise.race([operation, loaderAborted])
+      .then(async (value) => {
+        // Once the loader fulfills, the result is no longer cancelable. A
+        // caller may stop waiting while the best-effort Redis write finishes.
+        flight.settled = true;
+        if (!flight.abandoned && flight.waiters.size > 0 && !flight.controller.signal.aborted) {
+          await this.set(role, keyParts, value);
+        }
+        return value;
+      })
+      .finally(() => {
+        flight.settled = true;
+        removeAbortListener();
+        if (this.inFlightLoads.get(flightKey) === flight) {
+          this.inFlightLoads.delete(flightKey);
+        }
+      });
+  }
+
+  private waitForFlight<T>(
+    flight: CacheFlight<T>,
+    flightKey: string,
+    callerSignal?: AbortSignal,
+  ): Promise<T> {
+    if (callerSignal?.aborted) return Promise.reject(abortReason(callerSignal));
+
+    const waiter = Symbol('cache-waiter');
+    flight.waiters.add(waiter);
+
+    return new Promise<T>((resolve, reject) => {
+      let settled = false;
+      const cleanup = (): void => {
+        callerSignal?.removeEventListener('abort', onCallerAbort);
+        flight.waiters.delete(waiter);
+      };
+      const onCallerAbort = (): void => {
+        if (settled || !callerSignal) return;
+        settled = true;
+        cleanup();
+        const reason = abortReason(callerSignal);
+        reject(reason);
+
+        if (flight.waiters.size === 0 && !flight.settled) {
+          flight.abandoned = true;
+          if (this.inFlightLoads.get(flightKey) === flight) {
+            this.inFlightLoads.delete(flightKey);
+          }
+          flight.controller.abort(reason);
+        }
+      };
+
+      callerSignal?.addEventListener('abort', onCallerAbort, { once: true });
+      flight.promise.then(
+        (value) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          resolve(value);
+        },
+        (error: unknown) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(error);
+        },
+      );
+    });
   }
 }
 

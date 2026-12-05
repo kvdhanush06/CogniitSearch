@@ -241,15 +241,20 @@ export class SearchService {
     ].filter((part): part is string => typeof part === 'string');
 
     try {
-      const response = await cacheService.getOrSet('search', cacheKey, async () => {
-        const params: TinyfishSearchParams = {
-          query: providerQuery,
-          maxResults: config.maxSearchResults,
-          language: config.language,
-          region: config.region ?? config.country,
-        };
-        return tinyfishSearchClient.search(params, signal);
-      });
+      const response = await cacheService.getOrSet(
+        'search',
+        cacheKey,
+        async (loaderSignal) => {
+          const params: TinyfishSearchParams = {
+            query: providerQuery,
+            maxResults: config.maxSearchResults,
+            language: config.language,
+            region: config.region ?? config.country,
+          };
+          return tinyfishSearchClient.search(params, loaderSignal);
+        },
+        signal,
+      );
 
       const duration = Date.now() - startTime;
       logger.debug(
