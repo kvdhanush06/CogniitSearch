@@ -12,11 +12,33 @@ const parser = multer({
   },
 });
 
+let activeUploadRequests = 0;
+const MAX_CONCURRENT_UPLOAD_REQUESTS = 1;
+
 function wrapUpload(
   parse: ReturnType<typeof parser.single>,
 ): (req: Request, res: Response, next: NextFunction) => void {
-  return (req, res, next) => {
-    parse(req, res, (error: unknown) => {
+  return (req, res, next): void => {
+    if (activeUploadRequests >= MAX_CONCURRENT_UPLOAD_REQUESTS) {
+      res.setHeader('Retry-After', '1');
+      res.status(503).json({
+        success: false,
+        error: { message: 'Upload capacity is busy. Try again shortly.', code: 'UPLOAD_BUSY' },
+      });
+      return;
+    }
+
+    activeUploadRequests += 1;
+    let released = false;
+    const releaseUploadSlot = (): void => {
+      if (released) return;
+      released = true;
+      activeUploadRequests -= 1;
+    };
+    res.once('finish', releaseUploadSlot);
+    res.once('close', releaseUploadSlot);
+
+    parse(req, res, (error: unknown): void => {
       if (!error) return next();
       if (error instanceof multer.MulterError) {
         const tooLarge = error.code === 'LIMIT_FILE_SIZE';

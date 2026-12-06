@@ -1,6 +1,5 @@
 import { redis } from '../config/redis.js';
 import { logger } from '../config/logger.js';
-import { env } from '../config/env.js';
 
 const KEY_PREFIX = 'cogniit:stream-key:';
 

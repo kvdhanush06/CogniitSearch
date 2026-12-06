@@ -48,7 +48,6 @@ export function ChatPage({
   // or hitting "new conversation" would silently close it.
   const sidebarOpen = useUIStore((s) => s.sidebarOpen);
   const toggleSidebar = useUIStore((s) => s.toggleSidebar);
-  const setSidebarOpen = useUIStore((s) => s.setSidebarOpen);
   // Local seeded message list for past-conversation view, kept until
   // the user sends the first message (then we fall through to the
   // store-driven live view).
@@ -121,12 +120,14 @@ export function ChatPage({
       .find((m) => m.role === 'user');
     if (!lastUser) return;
     let cancelled = false;
+    const controller = new AbortController();
     void (async () => {
-      const sid = await reattach(conversationIdFromUrl, lastUser.id);
+      const sid = await reattach(conversationIdFromUrl, lastUser.id, controller.signal);
       if (!cancelled) setActiveSessionId(sid);
     })();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [conversationIdFromUrl, initialMessages, reattach, activeSessionId]);
 

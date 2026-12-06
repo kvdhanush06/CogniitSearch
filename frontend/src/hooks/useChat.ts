@@ -30,7 +30,7 @@ interface UseChatReturn {
   /** Reattach to a live or completed stream for a prior message. Returns
    *  the sessionId of the reattached session (existing or newly
    *  initialised from the persisted message). */
-  reattach: (conversationId: string, messageId: string) => Promise<string>;
+  reattach: (conversationId: string, messageId: string, signal?: AbortSignal) => Promise<string>;
   /** Stop the active POST stream; the server observes the disconnect. */
   cancelStream: () => void;
   /** Snapshot of the most recently started or reattached session. */
@@ -58,6 +58,7 @@ export function useChat(): UseChatReturn {
   // startStream/reattach; read by `active`.
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const reattachAbortControllerRef = useRef<AbortController | null>(null);
 
   // -----------------------------------------------------------------
   // Session-scoped subscriptions
@@ -71,7 +72,11 @@ export function useChat(): UseChatReturn {
    *  the resulting state to the session store. Returns when the
    *  stream ends (done/error or upstream close). */
   const consumeStream = useCallback(
-    async (sessionId: string, iter: AsyncIterableIterator<StreamChunk>): Promise<void> => {
+    async (
+      sessionId: string,
+      iter: AsyncIterableIterator<StreamChunk>,
+      markAbortAsCancellation = true,
+    ): Promise<void> => {
       const store = useChatSessionStore.getState();
       try {
         for await (const chunk of iter) {
@@ -106,11 +111,16 @@ export function useChat(): UseChatReturn {
         }
       } catch (err) {
         if (err && typeof err === 'object' && 'name' in err && err.name === 'AbortError') {
-          store.patchSession(sessionId, {
-            error: 'Research cancelled by you.',
-            isStreaming: false,
-            isComplete: true,
-          });
+          store.patchSession(
+            sessionId,
+            markAbortAsCancellation
+              ? {
+                  error: 'Research cancelled by you.',
+                  isStreaming: false,
+                  isComplete: true,
+                }
+              : { isStreaming: false },
+          );
           return;
         }
         const message = err instanceof Error ? err.message : 'Streaming failed';
@@ -178,11 +188,17 @@ export function useChat(): UseChatReturn {
 
   const cancelStream = useCallback(() => {
     abortControllerRef.current?.abort();
+    reattachAbortControllerRef.current?.abort();
   }, []);
 
   const reattach = useCallback(
-    async (conversationId: string, messageId: string): Promise<string> => {
+    async (conversationId: string, messageId: string, signal?: AbortSignal): Promise<string> => {
       const sessionId = buildSessionId(conversationId, messageId);
+      const controller = new AbortController();
+      const abortFromCaller = () => controller.abort();
+      if (signal?.aborted) controller.abort();
+      else signal?.addEventListener('abort', abortFromCaller, { once: true });
+      reattachAbortControllerRef.current = controller;
       const store = useChatSessionStore.getState();
       // If we already have a session entry, just adopt it. Otherwise
       // create an empty one with `reattached: true` so ChatPage can
@@ -207,6 +223,7 @@ export function useChat(): UseChatReturn {
           (async function* (): AsyncIterableIterator<StreamChunk> {
             for await (const raw of apiClient.streamGet(
               `/conversations/${conversationId}/messages/${messageId}/stream`,
+              { signal: controller.signal },
             )) {
               try {
                 yield JSON.parse(raw) as StreamChunk;
@@ -215,9 +232,14 @@ export function useChat(): UseChatReturn {
               }
             }
           })(),
+          false,
         );
         return sessionId;
       } finally {
+        signal?.removeEventListener('abort', abortFromCaller);
+        if (reattachAbortControllerRef.current === controller) {
+          reattachAbortControllerRef.current = null;
+        }
         setStreaming(false);
       }
     },

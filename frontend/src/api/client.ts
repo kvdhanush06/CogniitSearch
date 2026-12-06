@@ -164,10 +164,14 @@ export class ApiClient {
    * GET variant of `stream` for SSE endpoints (e.g. the reattach
    * endpoint). Identical parsing; only the method differs.
    */
-  async *streamGet(url: string): AsyncIterableIterator<string> {
+  async *streamGet(
+    url: string,
+    options: { signal?: AbortSignal } = {},
+  ): AsyncIterableIterator<string> {
     const response = await fetch(`${this.client.defaults.baseURL}${url}`, {
       method: 'GET',
       credentials: 'include',
+      signal: options.signal,
     });
     if (!response.ok) {
       throw new Error(`Stream failed: ${response.statusText}`);
@@ -182,18 +186,23 @@ export class ApiClient {
     }
     const decoder = new TextDecoder();
     let buffer = '';
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() ?? '';
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (trimmed.startsWith('data: ')) {
-          yield trimmed.slice(6);
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (trimmed.startsWith('data: ')) {
+            yield trimmed.slice(6);
+          }
         }
       }
+    } finally {
+      await reader.cancel().catch(() => undefined);
+      reader.releaseLock();
     }
   }
 }

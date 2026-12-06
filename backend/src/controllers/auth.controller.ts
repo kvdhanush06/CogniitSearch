@@ -68,7 +68,7 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
     const session = await exchangeCodeForSession(code);
     const maxAgeMs = Math.max(session.expiresIn * 1000, env.COOKIE_MAX_AGE_MS);
     setSessionCookie(res, session.accessToken, maxAgeMs);
-    logger.info({ userId: session.user.id, email: session.user.email }, 'User signed in');
+    logger.info({ userId: session.user.id }, 'User signed in');
 
     // 302 to the frontend SPA, which can read the cookie on next request
     // and use /auth/me to learn who's signed in.

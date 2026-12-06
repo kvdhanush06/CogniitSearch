@@ -7,7 +7,7 @@ import { pinoHttp } from 'pino-http';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import routes from './routes/index.js';
-import { loadSession } from './middleware/auth.middleware.js';
+import { loadSession, validateRequestOrigin } from './middleware/auth.middleware.js';
 
 const app: Express = express();
 
@@ -20,6 +20,7 @@ app.use(
   }),
 );
 app.use(cookieParser());
+app.use(validateRequestOrigin);
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 app.use(loadSession);
@@ -27,6 +28,10 @@ app.use(loadSession);
 app.use(
   pinoHttp({
     logger,
+    redact: {
+      paths: ['req.headers', 'req.url', 'req.query', 'res.headers["set-cookie"]'],
+      censor: '[REDACTED]',
+    },
     autoLogging: {
       ignore: (req: Request) => req.url === '/health',
     },
@@ -53,7 +58,7 @@ app.use((err: Error, req: Request, res: Response, _next: NextFunction): void => 
       ? (err as { code: string }).code
       : 'INTERNAL_SERVER_ERROR';
 
-  logger.error({ err, method: req.method, url: req.url, statusCode }, 'Unhandled error');
+  logger.error({ err, method: req.method, url: req.path, statusCode }, 'Unhandled error');
 
   res.status(statusCode).json({
     success: false,

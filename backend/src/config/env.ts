@@ -60,6 +60,8 @@ const envSchema = z.object({
   RATE_LIMIT_SEARCH_MAX_REQUESTS: z.coerce.number().int().positive().default(10),
   RATE_LIMIT_BUCKET_CAPACITY: z.coerce.number().int().positive().default(100),
   RATE_LIMIT_REFILL_PER_HOUR: z.coerce.number().int().positive().default(100),
+  SESSION_VERIFY_WINDOW_MS: z.coerce.number().int().positive().default(60000),
+  SESSION_VERIFY_MAX_REQUESTS: z.coerce.number().int().positive().default(300),
 
   CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),
   CORS_CREDENTIALS: z

@@ -289,7 +289,10 @@ export class ResearchProjectRepository {
       .order('created_at', { ascending: false });
     if (error)
       throw new Error(`ResearchProjectRepository.listConversations failed: ${error.message}`);
-    return (data ?? []) as ResearchProjectConversation[];
+    return (data ?? []).flatMap((row) => {
+      const conversation = row.conversations[0];
+      return conversation ? [{ ...row, conversations: conversation }] : [];
+    });
   }
 
   async listSources(userId: string, projectId: string): Promise<ResearchProjectSource[]> {
