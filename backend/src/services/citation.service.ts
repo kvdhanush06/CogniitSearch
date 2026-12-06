@@ -239,6 +239,10 @@ export function formatCitations(analysis: CitationAnalysis): string {
   return `Citations (${analysis.uniqueSources} sources, ${analysis.sourceTypeCounts[SourceType.Primary] || 0} primary, ${analysis.sourceTypeCounts[SourceType.Secondary] || 0} secondary, ${analysis.sourceTypeCounts[SourceType.Tertiary] || 0} tertiary):\n${formatted}`;
 }
 
+function splitCitationSentences(text: string): string[] {
+  return text.split(/[.!?]+/).filter((sentence) => sentence.trim().length > 0);
+}
+
 /**
  * CitationService class - handles citation validation, evidence extraction,
  * source quality scoring, and UI formatting
@@ -271,10 +275,9 @@ export class CitationService {
 
   /** Extract claims (sentences) associated with a citation marker */
   extractClaimsForCitation(text: string, marker: string): string[] {
-    const sentences = text.split(/[.!?]+/).filter((s: string) => s.trim().length > 0);
     const claims: string[] = [];
 
-    for (const sentence of sentences) {
+    for (const sentence of splitCitationSentences(text)) {
       if (sentence.includes(marker)) {
         claims.push(sentence.trim() + '.');
       }
@@ -285,10 +288,9 @@ export class CitationService {
 
   /** Extract sentences that don't have any citations */
   extractUncitedClaims(text: string): string[] {
-    const sentences = text.split(/[.!?]+/).filter((s: string) => s.trim().length > 0);
     const uncited: string[] = [];
 
-    for (const sentence of sentences) {
+    for (const sentence of splitCitationSentences(text)) {
       // Check if sentence contains a citation marker [n] pattern using string methods
       const hasOpenBracket = sentence.includes('[');
       const hasCloseBracket = sentence.includes(']');

@@ -24,7 +24,7 @@ import {
   userRepository,
 } from '../repositories/index.js';
 import type { ChatRequest } from '../controllers/validators/index.js';
-import type { SearchMode, SearchPipelineConfig } from '../services/search.types.js';
+import type { BuiltContext, SearchMode, SearchPipelineConfig } from '../services/search.types.js';
 import type { Source } from '../repositories/message.repository.js';
 
 const researchRequestRegistry = new ResearchRequestRegistry(redis);
@@ -39,6 +39,12 @@ function startEventStream(response: Response): void {
 
 function writeEvent(response: Response, payload: unknown): void {
   response.write(`data: ${JSON.stringify(payload)}\n\n`);
+}
+
+function buildAssistantSources(answer: string, context: BuiltContext) {
+  return citationService
+    .buildSourceAttribution(context, citationService.extractCitations(answer, context))
+    .map((source) => ({ ...source, snippet: source.evidence }));
 }
 
 export async function chat(req: Request, res: Response): Promise<void> {
@@ -419,12 +425,7 @@ async function runAsyncPipeline(opts: {
             conversation_id: convId,
             role: 'assistant',
             content: streamedAnswer,
-            sources: citationService
-              .buildSourceAttribution(
-                context,
-                citationService.extractCitations(streamedAnswer, context),
-              )
-              .map((source) => ({ ...source, snippet: source.evidence })),
+            sources: buildAssistantSources(streamedAnswer, context),
             model: env.GROQ_MODEL,
           },
           signal,
@@ -577,12 +578,7 @@ async function runSyncPipeline(opts: {
           conversation_id: convId,
           role: 'assistant',
           content: fullAnswer,
-          sources: citationService
-            .buildSourceAttribution(
-              pipeline.context,
-              citationService.extractCitations(fullAnswer, pipeline.context),
-            )
-            .map((source) => ({ ...source, snippet: source.evidence })),
+          sources: buildAssistantSources(fullAnswer, pipeline.context),
           model: env.GROQ_MODEL,
         });
         await persistProvenanceSafely(userId, assistantMessage.id, assistantMessage.sources ?? []);

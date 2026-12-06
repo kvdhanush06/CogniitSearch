@@ -86,6 +86,13 @@ function safeWordCount(text: string): number {
   return text.trim() ? text.trim().split(/\s+/).length : 0;
 }
 
+function splitIntoSentences(text: string): string[] {
+  return text
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((sentence) => sentence.trim())
+    .filter(Boolean);
+}
+
 function extractCitationMarkers(text: string): Array<{ source: string; context: string }> {
   return [...text.matchAll(/\[(\d+)\]/g)].map((match) => {
     const start = match.index ?? 0;
@@ -96,18 +103,14 @@ function extractCitationMarkers(text: string): Array<{ source: string; context: 
 }
 
 function selectSummary(text: string, maxSentences: number): string {
-  const sentences = text
-    .split(/(?<=[.!?])\s+|\n+/)
-    .map((sentence) => sentence.trim())
-    .filter((sentence) => sentence.length > 25 && !/^(?:figure|table)\s+\d+/i.test(sentence));
+  const sentences = splitIntoSentences(text).filter(
+    (sentence) => sentence.length > 25 && !/^(?:figure|table)\s+\d+/i.test(sentence),
+  );
   return sentences.slice(0, maxSentences).join(' ');
 }
 
 function selectKeyPoints(text: string): string[] {
-  const sentences = text
-    .split(/(?<=[.!?])\s+|\n+/)
-    .map((sentence) => sentence.trim())
-    .filter((sentence) => sentence.length > 25);
+  const sentences = splitIntoSentences(text).filter((sentence) => sentence.length > 25);
   const points: string[] = [];
   const seen = new Set<string>();
   for (const sentence of sentences) {
