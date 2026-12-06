@@ -15,17 +15,20 @@ import { conversationsApi, researchProjectApi } from '@/api';
 import type {
   ConversationListItem,
   ConversationListResponse,
-  ProjectNote,
   ProjectFinding,
-  ProjectSource,
   ProjectFileAnswer,
   ResearchProject,
   ResearchProjectDetail,
 } from '@/api';
+import {
+  ProjectFindingList,
+  ProjectNoteList,
+  ProjectReportList,
+  ProjectSourceList,
+} from '@/components/projects/ProjectContentLists';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { downloadProjectReportDocx } from '@/lib/report-docx';
 
 export function ProjectsPage() {
   const [projects, setProjects] = useState<ResearchProject[]>([]);
@@ -107,7 +110,7 @@ export function ProjectsPage() {
     setSelectedFileIds([]);
   }, [currentProjectId, currentProjectName, currentProjectDescription]);
 
-  async function run(action: () => Promise<void>): Promise<void> {
+  async function runProjectAction(action: () => Promise<void>): Promise<void> {
     setBusy(true);
     setError(null);
     try {
@@ -124,7 +127,7 @@ export function ProjectsPage() {
   async function createProject(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (!newName.trim()) return;
-    await run(async () => {
+    await runProjectAction(async () => {
       const { project } = await researchProjectApi.create({
         name: newName.trim(),
         description: '',
@@ -138,7 +141,7 @@ export function ProjectsPage() {
   async function addNote(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (!detail || !noteTitle.trim()) return;
-    await run(async () => {
+    await runProjectAction(async () => {
       await researchProjectApi.createNote(detail.project.id, {
         title: noteTitle.trim(),
         content: noteContent,
@@ -152,7 +155,7 @@ export function ProjectsPage() {
   async function addFinding(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (!detail || !findingTitle.trim()) return;
-    await run(async () => {
+    await runProjectAction(async () => {
       await researchProjectApi.createFinding(detail.project.id, {
         title: findingTitle.trim(),
         content: findingContent,
@@ -174,7 +177,7 @@ export function ProjectsPage() {
   async function addSource(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (!detail || !sourceUrl.trim() || !sourceTitle.trim()) return;
-    await run(async () => {
+    await runProjectAction(async () => {
       await researchProjectApi.saveSource(detail.project.id, {
         url: sourceUrl.trim(),
         title: sourceTitle.trim(),
@@ -191,7 +194,7 @@ export function ProjectsPage() {
   async function generateReport(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (!detail || !reportTitle.trim() || !reportQuery.trim()) return;
-    await run(async () => {
+    await runProjectAction(async () => {
       await researchProjectApi.generateReport(detail.project.id, {
         title: reportTitle.trim(),
         query: reportQuery.trim(),
@@ -205,7 +208,7 @@ export function ProjectsPage() {
   async function attachConversation(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (!detail || !conversationId) return;
-    await run(async () => {
+    await runProjectAction(async () => {
       await researchProjectApi.addConversation(detail.project.id, conversationId);
       setConversationId('');
       await refreshDetail(detail.project.id);
@@ -222,7 +225,7 @@ export function ProjectsPage() {
   async function saveProjectDetails(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (!detail || !projectName.trim()) return;
-    await run(async () => {
+    await runProjectAction(async () => {
       const { project } = await researchProjectApi.update(detail.project.id, {
         name: projectName.trim(),
         description: projectDescription,
@@ -238,7 +241,7 @@ export function ProjectsPage() {
     const input = event.currentTarget.elements.namedItem('project-file') as HTMLInputElement | null;
     const file = input?.files?.[0];
     if (!file) return;
-    await run(async () => {
+    await runProjectAction(async () => {
       await researchProjectApi.uploadFile(detail.project.id, file);
       input.value = '';
       await refreshDetail(detail.project.id);
@@ -248,7 +251,7 @@ export function ProjectsPage() {
   async function askProjectFiles(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (!detail || !fileQuestion.trim() || selectedFileIds.length === 0) return;
-    await run(async () => {
+    await runProjectAction(async () => {
       setFileQuestionAnswer(
         await researchProjectApi.askFiles(detail.project.id, selectedFileIds, fileQuestion.trim()),
       );
@@ -256,7 +259,7 @@ export function ProjectsPage() {
   }
 
   function downloadFile(projectId: string, fileId: string): void {
-    void run(async () => {
+    void runProjectAction(async () => {
       const { blob, filename } = await researchProjectApi.downloadFile(projectId, fileId);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
@@ -298,7 +301,7 @@ export function ProjectsPage() {
             <form
               onSubmit={(event) => {
                 event.preventDefault();
-                void run(() => loadProjects(query, includeArchived));
+                void runProjectAction(() => loadProjects(query, includeArchived));
               }}
               className="space-y-2"
             >
@@ -320,7 +323,7 @@ export function ProjectsPage() {
                   onChange={(event) => {
                     const checked = event.target.checked;
                     setIncludeArchived(checked);
-                    void run(() => loadProjects(query, checked));
+                    void runProjectAction(() => loadProjects(query, checked));
                   }}
                 />
                 Include archived
@@ -409,7 +412,7 @@ export function ProjectsPage() {
                     variant="outline"
                     disabled={busy}
                     onClick={() =>
-                      void run(async () => {
+                      void runProjectAction(async () => {
                         const { project } = await researchProjectApi.update(detail.project.id, {
                           archived: !detail.project.archived,
                         });
@@ -431,7 +434,7 @@ export function ProjectsPage() {
                           'Delete this project and its project notes, saved sources, and uploaded files? Linked conversations will remain in your history.',
                         )
                       ) {
-                        void run(async () => {
+                        void runProjectAction(async () => {
                           await researchProjectApi.delete(detail.project.id);
                           setDetail(null);
                           setSelectedId(null);
@@ -526,7 +529,7 @@ export function ProjectsPage() {
                         size="icon"
                         aria-label={`Unlink conversation ${entry.conversations.title}`}
                         onClick={() =>
-                          void run(async () => {
+                          void runProjectAction(async () => {
                             await researchProjectApi.removeConversation(
                               detail.project.id,
                               entry.conversation_id,
@@ -577,7 +580,7 @@ export function ProjectsPage() {
                   <ProjectNoteList
                     notes={detail.notes}
                     onUpdate={(note, title, content) =>
-                      void run(async () => {
+                      void runProjectAction(async () => {
                         await researchProjectApi.updateNote(detail.project.id, note.id, {
                           title,
                           content,
@@ -586,7 +589,7 @@ export function ProjectsPage() {
                       })
                     }
                     onDelete={(note) =>
-                      void run(async () => {
+                      void runProjectAction(async () => {
                         await researchProjectApi.deleteNote(detail.project.id, note.id);
                         await refreshDetail(detail.project.id);
                       })
@@ -669,7 +672,7 @@ export function ProjectsPage() {
                   <ProjectFindingList
                     findings={detail.findings}
                     onUpdate={(finding, title, content, status) =>
-                      void run(async () => {
+                      void runProjectAction(async () => {
                         await researchProjectApi.updateFinding(detail.project.id, finding.id, {
                           title,
                           content,
@@ -679,7 +682,7 @@ export function ProjectsPage() {
                       })
                     }
                     onDelete={(finding) =>
-                      void run(async () => {
+                      void runProjectAction(async () => {
                         await researchProjectApi.deleteFinding(detail.project.id, finding.id);
                         await refreshDetail(detail.project.id);
                       })
@@ -766,7 +769,7 @@ export function ProjectsPage() {
                                 aria-label={`Delete ${file.filename}`}
                                 disabled={busy}
                                 onClick={() =>
-                                  void run(async () => {
+                                  void runProjectAction(async () => {
                                     await researchProjectApi.deleteFile(detail.project.id, file.id);
                                     setSelectedFileIds((current) =>
                                       current.filter((id) => id !== file.id),
@@ -886,7 +889,7 @@ export function ProjectsPage() {
                   <ProjectSourceList
                     sources={detail.sources}
                     onDelete={(source) =>
-                      void run(async () => {
+                      void runProjectAction(async () => {
                         await researchProjectApi.deleteSource(detail.project.id, source.id);
                         await refreshDetail(detail.project.id);
                       })
@@ -937,390 +940,5 @@ export function ProjectsPage() {
         )}
       </div>
     </main>
-  );
-}
-
-function ProjectNoteList({
-  notes,
-  onUpdate,
-  onDelete,
-}: {
-  notes: ProjectNote[];
-  onUpdate: (note: ProjectNote, title: string, content: string) => void;
-  onDelete: (note: ProjectNote) => void;
-}) {
-  if (notes.length === 0)
-    return <p className="text-sm text-muted-foreground">No notes saved yet.</p>;
-  return (
-    <ul className="space-y-2">
-      {notes.map((note) => (
-        <ProjectNoteItem key={note.id} note={note} onUpdate={onUpdate} onDelete={onDelete} />
-      ))}
-    </ul>
-  );
-}
-
-function ProjectNoteItem({
-  note,
-  onUpdate,
-  onDelete,
-}: {
-  note: ProjectNote;
-  onUpdate: (note: ProjectNote, title: string, content: string) => void;
-  onDelete: (note: ProjectNote) => void;
-}) {
-  const [title, setTitle] = useState(note.title);
-  const [content, setContent] = useState(note.content);
-  return (
-    <li className="rounded-md border p-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex-1 space-y-2">
-          <Input
-            aria-label={`Note title ${note.title}`}
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            maxLength={200}
-          />
-          <textarea
-            aria-label={`Note content ${note.title}`}
-            value={content}
-            onChange={(event) => setContent(event.target.value)}
-            maxLength={20000}
-            className="min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!title.trim() || (title === note.title && content === note.content)}
-            onClick={() => onUpdate(note, title.trim(), content)}
-          >
-            Save note
-          </Button>
-        </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={`Delete note ${note.title}`}
-          onClick={() => onDelete(note)}
-        >
-          <Trash2 className="h-4 w-4" />
-        </Button>
-      </div>
-    </li>
-  );
-}
-
-function ProjectFindingList({
-  findings,
-  onUpdate,
-  onDelete,
-}: {
-  findings: ProjectFinding[];
-  onUpdate: (
-    finding: ProjectFinding,
-    title: string,
-    content: string,
-    status: ProjectFinding['status'],
-  ) => void;
-  onDelete: (finding: ProjectFinding) => void;
-}) {
-  if (findings.length === 0) {
-    return <p className="text-sm text-muted-foreground">No findings recorded yet.</p>;
-  }
-  return (
-    <ul className="space-y-3">
-      {findings.map((finding) => (
-        <ProjectFindingItem
-          key={finding.id}
-          finding={finding}
-          onUpdate={onUpdate}
-          onDelete={onDelete}
-        />
-      ))}
-    </ul>
-  );
-}
-
-function ProjectFindingItem({
-  finding,
-  onUpdate,
-  onDelete,
-}: {
-  finding: ProjectFinding;
-  onUpdate: (
-    finding: ProjectFinding,
-    title: string,
-    content: string,
-    status: ProjectFinding['status'],
-  ) => void;
-  onDelete: (finding: ProjectFinding) => void;
-}) {
-  const [title, setTitle] = useState(finding.title);
-  const [content, setContent] = useState(finding.content);
-  const [status, setStatus] = useState(finding.status);
-  return (
-    <li className="rounded-md border p-3">
-      <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
-        <Input
-          aria-label={`Finding title ${finding.title}`}
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          maxLength={200}
-        />
-        <select
-          aria-label={`Finding status ${finding.title}`}
-          value={status}
-          onChange={(event) => setStatus(event.target.value as ProjectFinding['status'])}
-          className="rounded-md border border-input bg-background px-3 py-2 text-sm"
-        >
-          <option value="draft">Draft</option>
-          <option value="supported">User marked supported</option>
-          <option value="needs_review">Needs review</option>
-        </select>
-      </div>
-      <textarea
-        aria-label={`Finding content ${finding.title}`}
-        value={content}
-        onChange={(event) => setContent(event.target.value)}
-        maxLength={20000}
-        className="mt-2 min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-      />
-      {finding.research_project_finding_sources.length > 0 && (
-        <ul className="mt-3 space-y-2 border-t pt-3 text-sm">
-          {finding.research_project_finding_sources.map((link) => (
-            <li key={link.source_id}>
-              <a
-                className="text-primary hover:underline"
-                href={
-                  link.research_project_sources.canonical_url || link.research_project_sources.url
-                }
-                target="_blank"
-                rel="noreferrer"
-              >
-                {link.research_project_sources.title}
-              </a>
-              {link.evidence_excerpt && (
-                <blockquote className="mt-1 border-l-2 pl-3 text-xs text-muted-foreground">
-                  {link.evidence_excerpt}
-                </blockquote>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="mt-3 flex justify-between gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={
-            !title.trim() ||
-            (title === finding.title && content === finding.content && status === finding.status)
-          }
-          onClick={() => onUpdate(finding, title.trim(), content, status)}
-        >
-          Save finding
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={`Delete finding ${finding.title}`}
-          onClick={() => onDelete(finding)}
-        >
-          <Trash2 className="h-4 w-4" />
-        </Button>
-      </div>
-    </li>
-  );
-}
-
-function ProjectReportList({
-  reports,
-  projectName,
-}: {
-  reports: ResearchProjectDetail['reports'];
-  projectName: string;
-}) {
-  const [printReportId, setPrintReportId] = useState<string | null>(null);
-  const [exportingReportId, setExportingReportId] = useState<string | null>(null);
-  const [exportError, setExportError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!printReportId) return;
-    document.body.dataset.printReport = 'true';
-    const clearPrintTarget = () => setPrintReportId(null);
-    window.addEventListener('afterprint', clearPrintTarget, { once: true });
-    const timer = window.setTimeout(() => window.print(), 0);
-    return () => {
-      delete document.body.dataset.printReport;
-      window.clearTimeout(timer);
-      window.removeEventListener('afterprint', clearPrintTarget);
-    };
-  }, [printReportId]);
-
-  if (reports.length === 0)
-    return <p className="text-sm text-muted-foreground">No reports generated yet.</p>;
-
-  function download(report: ResearchProjectDetail['reports'][number], format: 'md' | 'txt'): void {
-    const reportSources = [...report.research_project_report_sources].sort(
-      (left, right) => left.citation_index - right.citation_index,
-    );
-    const references = reportSources
-      .map(
-        (item) =>
-          `[${item.citation_index}] ${item.source_title} — ${item.source_canonical_url || item.source_url}`,
-      )
-      .join('\n');
-    const heading =
-      format === 'md'
-        ? `# ${report.title}\n\n_Research project: ${projectName}_\n\n`
-        : `${report.title}\nResearch project: ${projectName}\n\n`;
-    const content = `${heading}${report.content}\n\n${format === 'md' ? '## References' : 'References'}\n\n${references}`;
-    const blob = new Blob([content], {
-      type: format === 'md' ? 'text/markdown;charset=utf-8' : 'text/plain;charset=utf-8',
-    });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `${
-      report.title
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '') || 'research-report'
-    }.${format}`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-  }
-
-  return (
-    <>
-      {exportError && (
-        <p role="alert" className="mb-3 text-sm text-destructive">
-          {exportError}
-        </p>
-      )}
-      <ul className="space-y-4">
-        {reports.map((report) => (
-          <li
-            key={report.id}
-            data-report-print-target={printReportId === report.id ? 'true' : undefined}
-            className="rounded-md border p-4"
-          >
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h3 className="font-semibold">{report.title}</h3>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Saved {new Date(report.created_at).toLocaleString()}
-                </p>
-              </div>
-              <div className="report-export-controls flex gap-2">
-                <Button variant="outline" size="sm" onClick={() => setPrintReportId(report.id)}>
-                  Print / PDF
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => download(report, 'md')}>
-                  Markdown
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => download(report, 'txt')}>
-                  Text
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={exportingReportId !== null}
-                  onClick={() => {
-                    setExportingReportId(report.id);
-                    setExportError(null);
-                    void downloadProjectReportDocx({
-                      title: report.title,
-                      projectName,
-                      createdAt: new Date(report.created_at).toLocaleString(),
-                      content: report.content,
-                      sources: report.research_project_report_sources.map((source) => ({
-                        citationIndex: source.citation_index,
-                        title: source.source_title,
-                        url: source.source_canonical_url || source.source_url,
-                      })),
-                    })
-                      .catch((error: unknown) =>
-                        setExportError(
-                          error instanceof Error ? error.message : 'Could not export this report.',
-                        ),
-                      )
-                      .finally(() => setExportingReportId(null));
-                  }}
-                >
-                  {exportingReportId === report.id ? 'Preparing…' : 'Word (.docx)'}
-                </Button>
-              </div>
-            </div>
-            <pre className="mt-4 whitespace-pre-wrap font-sans text-sm leading-relaxed">
-              {report.content}
-            </pre>
-            {report.research_project_report_sources.length > 0 && (
-              <ol className="mt-4 list-decimal space-y-1 border-t pt-3 pl-5 text-sm">
-                {[...report.research_project_report_sources]
-                  .sort((left, right) => left.citation_index - right.citation_index)
-                  .map((item) => (
-                    <li key={item.citation_index}>
-                      <a
-                        className="text-primary hover:underline"
-                        href={item.source_canonical_url || item.source_url}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        [{item.citation_index}] {item.source_title}
-                      </a>
-                    </li>
-                  ))}
-              </ol>
-            )}
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
-
-function ProjectSourceList({
-  sources,
-  onDelete,
-}: {
-  sources: ProjectSource[];
-  onDelete: (source: ProjectSource) => void;
-}) {
-  if (sources.length === 0)
-    return <p className="text-sm text-muted-foreground">No sources saved yet.</p>;
-  return (
-    <ul className="grid gap-3 md:grid-cols-2">
-      {sources.map((source) => (
-        <li key={source.id} className="rounded-md border p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <a
-                href={source.canonical_url || source.url}
-                target="_blank"
-                rel="noreferrer"
-                className="font-medium text-primary hover:underline"
-              >
-                {source.title}
-              </a>
-              <p className="mt-1 truncate text-xs text-muted-foreground">
-                {source.domain || source.url}
-              </p>
-              {source.evidence_excerpt && (
-                <p className="mt-3 line-clamp-4 text-sm">{source.evidence_excerpt}</p>
-              )}
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={`Remove source ${source.title}`}
-              onClick={() => onDelete(source)}
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
-          </div>
-        </li>
-      ))}
-    </ul>
   );
 }

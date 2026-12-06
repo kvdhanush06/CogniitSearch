@@ -4,6 +4,8 @@ import type { TinyfishSearchResult } from '../integrations/tinyfish/search.types
 import type { TinyfishCrawlResponse } from '../integrations/tinyfish/crawl.types.js';
 import { validatedPublicationTimestamp } from './publication-date.js';
 
+export type CrawledContentForRanking = Pick<TinyfishCrawlResponse, 'content' | 'metadata'>;
+
 export class RankingService {
   /**
    * Rank search results based on multiple factors
@@ -63,7 +65,7 @@ export class RankingService {
    */
   enhanceWithCrawlData(
     ranked: RankedResult[],
-    crawlResults: Map<string, TinyfishCrawlResponse>,
+    crawlResults: Map<string, CrawledContentForRanking>,
   ): RankedResult[] {
     return ranked.map((result) => {
       const crawlData = crawlResults.get(result.url);
@@ -174,7 +176,7 @@ export class RankingService {
   /**
    * Calculate quality score from actual crawled content
    */
-  private calculateQualityScoreFromContent(crawlData: TinyfishCrawlResponse): number {
+  private calculateQualityScoreFromContent(crawlData: CrawledContentForRanking): number {
     let score = 0.5; // Base score
 
     // Word count scoring

@@ -1,7 +1,7 @@
 import { logger } from '../config/logger.js';
 import { tinyfishSearchClient } from '../integrations/tinyfish/search.client.js';
 import { TinyfishSearchError } from '../integrations/tinyfish/search.client.js';
-import { rankingService } from './ranking.service.js';
+import { rankingService, type CrawledContentForRanking } from './ranking.service.js';
 import { retrievalService } from './retrieval.service.js';
 import { cacheService } from './cache.service.js';
 import type {
@@ -11,7 +11,10 @@ import type {
   SearchPipelineConfig,
 } from './search.types.js';
 import { DEFAULT_PIPELINE_CONFIG, MODE_PRESETS, SearchMode } from './search.types.js';
-import type { TinyfishSearchParams } from '../integrations/tinyfish/search.types.js';
+import type {
+  TinyfishSearchParams,
+  TinyfishSearchResult,
+} from '../integrations/tinyfish/search.types.js';
 import { filterSearchResults, hostMatches } from './search-filtering.js';
 import { deduplicateSearchResults } from './search-deduplication.js';
 import { mergePlannedResults, planResearchQueries } from './query-planner.js';
@@ -30,6 +33,23 @@ export interface SearchPipelineResult {
     totalDuration: number;
     config: SearchPipelineConfig;
   };
+}
+
+interface SearchExecutionResult {
+  searchResults: TinyfishSearchResult[];
+  duration: number;
+  fromCache: boolean;
+}
+
+interface RankingExecutionResult {
+  rankedResults: RankedResult[];
+  duration: number;
+}
+
+interface CrawlExecutionResult {
+  crawledPages: Map<string, CrawledPage>;
+  crawlResponses: Map<string, CrawledContentForRanking>;
+  duration: number;
 }
 
 function throwIfAborted(signal?: AbortSignal): void {
@@ -225,7 +245,7 @@ export class SearchService {
     query: string,
     config: SearchPipelineConfig,
     signal?: AbortSignal,
-  ): Promise<{ searchResults: Array<any>; duration: number; fromCache: boolean }> {
+  ): Promise<SearchExecutionResult> {
     const startTime = Date.now();
     const providerQuery = config.domain ? `${query} site:${config.domain}` : query;
     const cacheKey = [
@@ -289,10 +309,10 @@ export class SearchService {
 
   /** Step 2: Rank search results */
   private executeRanking(
-    searchResults: Array<any>,
+    searchResults: TinyfishSearchResult[],
     query: string,
     config: SearchPipelineConfig,
-  ): { rankedResults: RankedResult[]; duration: number } {
+  ): RankingExecutionResult {
     const startTime = Date.now();
 
     const scored = rankingService.rankSearchResults(searchResults, query, {
@@ -344,11 +364,7 @@ export class SearchService {
     rankedResults: RankedResult[],
     config: SearchPipelineConfig,
     signal?: AbortSignal,
-  ): Promise<{
-    crawledPages: Map<string, CrawledPage>;
-    crawlResponses: Map<string, any>;
-    duration: number;
-  }> {
+  ): Promise<CrawlExecutionResult> {
     const startTime = Date.now();
 
     // Crawl pages
@@ -359,15 +375,11 @@ export class SearchService {
     );
 
     // Build crawl responses map for ranking enhancement
-    const crawlResponses = new Map<string, any>();
+    const crawlResponses = new Map<string, CrawledContentForRanking>();
     for (const [url, page] of crawledPages) {
       crawlResponses.set(url, {
-        url: page.url,
-        title: page.title,
         content: page.content,
-        markdown: page.markdown,
         metadata: page.metadata,
-        links: page.links,
       });
     }
 

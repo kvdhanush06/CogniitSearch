@@ -29,6 +29,18 @@ import type { Source } from '../repositories/message.repository.js';
 
 const researchRequestRegistry = new ResearchRequestRegistry(redis);
 
+function startEventStream(response: Response): void {
+  response.setHeader('Content-Type', 'text/event-stream');
+  response.setHeader('Cache-Control', 'no-cache');
+  response.setHeader('Connection', 'keep-alive');
+  response.setHeader('X-Accel-Buffering', 'no');
+  response.flushHeaders();
+}
+
+function writeEvent(response: Response, payload: unknown): void {
+  response.write(`data: ${JSON.stringify(payload)}\n\n`);
+}
+
 export async function chat(req: Request, res: Response): Promise<void> {
   let reservationHandle: ResearchRequestHandle | undefined;
   try {
@@ -92,7 +104,7 @@ export async function chat(req: Request, res: Response): Promise<void> {
         { model, temperature, maxTokens, enableCitationValidation: true, mode },
         messages,
       );
-      const fu = await followUpsService
+      const followUpResult = await followUpsService
         .generate(query, answer.answer, searchResult.context)
         .catch(() => ({ questions: [] as string[], duration: 0, model: '' }));
       res.status(StatusCodes.OK).json({
@@ -102,7 +114,7 @@ export async function chat(req: Request, res: Response): Promise<void> {
           answer: answer.answer,
           citations: answer.citations,
           sources: answer.sources,
-          followUps: fu.questions,
+          followUps: followUpResult.questions,
           model: answer.model,
           usage: answer.usage,
           searchMetadata: searchResult.metadata,
@@ -170,14 +182,10 @@ export async function chat(req: Request, res: Response): Promise<void> {
       reservationHandle = reservation.handle;
     }
 
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Connection', 'keep-alive');
-    res.setHeader('X-Accel-Buffering', 'no');
-    res.flushHeaders();
+    startEventStream(res);
 
     const write = (payload: unknown): void => {
-      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+      writeEvent(res, payload);
     };
 
     if (env.USE_BULLMQ) {
@@ -222,7 +230,7 @@ export async function chat(req: Request, res: Response): Promise<void> {
       'Chat request failed',
     );
     if (res.headersSent) {
-      res.write(`data: ${JSON.stringify({ type: 'error', error: 'Chat failed' })}\n\n`);
+      writeEvent(res, { type: 'error', error: 'Chat failed' });
       res.end();
       return;
     }
@@ -242,13 +250,9 @@ async function relayReservedAnswer(res: Response, record: ResearchRequestRecord)
       const messages = await messageRepository.findByConversationId(record.conversationId);
       const completedChunks = completedAnswerForRequest(messages, record.messageId);
       if (completedChunks) {
-        res.setHeader('Content-Type', 'text/event-stream');
-        res.setHeader('Cache-Control', 'no-cache');
-        res.setHeader('Connection', 'keep-alive');
-        res.setHeader('X-Accel-Buffering', 'no');
-        res.flushHeaders();
+        startEventStream(res);
         for (const chunk of completedChunks) {
-          res.write(`data: ${JSON.stringify(chunk)}\n\n`);
+          writeEvent(res, chunk);
         }
         res.end();
         return;
@@ -261,13 +265,9 @@ async function relayReservedAnswer(res: Response, record: ResearchRequestRecord)
     }
   }
 
-  res.setHeader('Content-Type', 'text/event-stream');
-  res.setHeader('Cache-Control', 'no-cache');
-  res.setHeader('Connection', 'keep-alive');
-  res.setHeader('X-Accel-Buffering', 'no');
-  res.flushHeaders();
+  startEventStream(res);
   const write = (payload: unknown): void => {
-    if (!res.writableEnded) res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    if (!res.writableEnded) writeEvent(res, payload);
   };
   if (record.conversationId) {
     write({

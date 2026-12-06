@@ -22,10 +22,9 @@ import { cn } from '@/lib/utils';
 
 interface ConversationSidebarProps {
   isOpen: boolean;
-  onClose: () => void;
 }
 
-export function ConversationSidebar({ isOpen, onClose: _onClose }: ConversationSidebarProps) {
+export function ConversationSidebar({ isOpen }: ConversationSidebarProps) {
   const { conversations, isLoading, error, refresh, search, remove } = useConversations();
   const navigate = useNavigate();
   const { id: activeId } = useParams<{ id?: string }>();

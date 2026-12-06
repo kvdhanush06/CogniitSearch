@@ -294,7 +294,7 @@ export function ChatPage({
 
   return (
     <div className="flex h-screen bg-background">
-      <ConversationSidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <ConversationSidebar isOpen={sidebarOpen} />
 
       <div className="flex flex-1 flex-col">
         <div className="flex items-center justify-between border-b border-border bg-background/80 px-4 py-2 backdrop-blur sm:px-6">

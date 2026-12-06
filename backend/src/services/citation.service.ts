@@ -9,13 +9,15 @@ export enum SourceType {
   Tertiary = 'tertiary',
 }
 
-/** Source type classification based on metadata and content analysis */
-export function classifySourceType(source: {
+interface CitationSource {
   url: string;
   title: string;
   content?: string;
-  metadata?: any;
-}): SourceType {
+  metadata?: unknown;
+}
+
+/** Classify sources using title and content indicators. */
+export function classifySourceType(source: CitationSource): SourceType {
   const titleLower = (source.title || '').toLowerCase();
   const contentLower = (source.content || '').toLowerCase().substring(0, 500);
 
@@ -46,12 +48,7 @@ export function classifySourceType(source: {
 }
 
 /** Calculate source quality score (0-100) based on various factors */
-export function calculateSourceQuality(source: {
-  url: string;
-  title: string;
-  content?: string;
-  metadata?: any;
-}): number {
+export function calculateSourceQuality(source: CitationSource): number {
   let score = 50;
 
   const titleLower = (source.title || '').toLowerCase();
@@ -373,7 +370,7 @@ export class CitationService {
 
   /** Generate explanation of why a source was selected for the answer */
   generateWhyThisSourceExplanation(
-    source: { url: string; title: string; content?: string; metadata?: any },
+    source: CitationSource,
     citation: Citation | undefined,
     qualityScore: number,
   ): string {
