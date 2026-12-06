@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  exportAccountData,
   search,
   getSearchFilterResponse,
   chat,
@@ -119,6 +120,8 @@ router.post('/auth/google', startGoogleSignIn);
 router.get('/auth/callback', handleOAuthCallback);
 router.post('/auth/logout', logout);
 router.get('/auth/me', requireAuth, me);
+
+router.get('/account/export', requireAuth, rateLimit, exportAccountData);
 
 router.use('/projects', requireAuth, rateLimit);
 router.get('/projects/search', validateQuery(projectSearchSchema), searchResearchProjects);

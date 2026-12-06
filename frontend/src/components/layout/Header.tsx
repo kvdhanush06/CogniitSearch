@@ -21,6 +21,10 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
+const API_URL = import.meta.env.VITE_API_URL ?? '';
+const API_PREFIX = import.meta.env.VITE_API_PREFIX ?? '/api/v1';
+const ACCOUNT_EXPORT_URL = `${API_URL.replace(/\/$/, '')}${API_PREFIX}/account/export`;
+
 function getInitials(name: string | null | undefined, email: string | null | undefined): string {
   const source = (name && name.trim()) || (email && email.split('@')[0]) || '?';
   return source
@@ -139,6 +143,10 @@ export function Header() {
                     ) : null}
                   </div>
                 </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <a href={ACCOUNT_EXPORT_URL}>Export my data</a>
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => void signOut()} className="gap-2">
                   <LogOutIcon className="h-4 w-4" />
