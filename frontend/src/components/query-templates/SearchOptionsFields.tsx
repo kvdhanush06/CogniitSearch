@@ -15,9 +15,7 @@ export function SearchOptionsFields({ options, onChange }: SearchOptionsFieldsPr
         <select
           aria-label="Search mode"
           value={options.mode ?? 'quick'}
-          onChange={(event) =>
-            onChange('mode', event.target.value as SearchOptions['mode'])
-          }
+          onChange={(event) => onChange('mode', event.target.value as SearchOptions['mode'])}
           className="w-full rounded-md border bg-background px-3 py-2"
         >
           {['quick', 'deep', 'technical', 'academic', 'news', 'developer', 'compare'].map(
@@ -37,9 +35,7 @@ export function SearchOptionsFields({ options, onChange }: SearchOptionsFieldsPr
           onChange={(event) =>
             onChange(
               'freshness',
-              event.target.value
-                ? (event.target.value as SearchOptions['freshness'])
-                : undefined,
+              event.target.value ? (event.target.value as SearchOptions['freshness']) : undefined,
             )
           }
           className="w-full rounded-md border bg-background px-3 py-2"
@@ -68,9 +64,7 @@ export function SearchOptionsFields({ options, onChange }: SearchOptionsFieldsPr
           onChange={(event) =>
             onChange(
               'sourceType',
-              event.target.value
-                ? (event.target.value as SearchOptions['sourceType'])
-                : undefined,
+              event.target.value ? (event.target.value as SearchOptions['sourceType']) : undefined,
             )
           }
           className="w-full rounded-md border bg-background px-3 py-2"
@@ -90,9 +84,7 @@ export function SearchOptionsFields({ options, onChange }: SearchOptionsFieldsPr
           onChange={(event) =>
             onChange(
               'contentType',
-              event.target.value
-                ? (event.target.value as SearchOptions['contentType'])
-                : undefined,
+              event.target.value ? (event.target.value as SearchOptions['contentType']) : undefined,
             )
           }
           className="w-full rounded-md border bg-background px-3 py-2"
@@ -117,9 +109,7 @@ export function SearchOptionsFields({ options, onChange }: SearchOptionsFieldsPr
         <Input
           aria-label="Country"
           value={options.country ?? ''}
-          onChange={(event) =>
-            onChange('country', event.target.value.toUpperCase() || undefined)
-          }
+          onChange={(event) => onChange('country', event.target.value.toUpperCase() || undefined)}
           maxLength={2}
           placeholder="US"
         />
@@ -160,10 +150,7 @@ export function SearchOptionsFields({ options, onChange }: SearchOptionsFieldsPr
           max={50}
           value={options.maxResults ?? ''}
           onChange={(event) =>
-            onChange(
-              'maxResults',
-              event.target.value ? Number(event.target.value) : undefined,
-            )
+            onChange('maxResults', event.target.value ? Number(event.target.value) : undefined)
           }
         />
       </label>

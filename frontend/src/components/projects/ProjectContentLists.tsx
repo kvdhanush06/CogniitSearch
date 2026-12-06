@@ -1,14 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import type {
-  ProjectFinding,
-  ProjectNote,
-  ProjectSource,
-  ResearchProjectDetail,
-} from '@/api';
+import type { ProjectFinding, ProjectNote, ProjectSource, ResearchProjectDetail } from '@/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { downloadProjectReportDocx } from '@/lib/report-docx';
+import { safeHttpUrl } from '@/lib/utils';
 
 export function ProjectNoteList({
   notes,
@@ -159,16 +155,25 @@ function ProjectFindingItem({
         <ul className="mt-3 space-y-2 border-t pt-3 text-sm">
           {finding.research_project_finding_sources.map((link) => (
             <li key={link.source_id}>
-              <a
-                className="text-primary hover:underline"
-                href={
-                  link.research_project_sources.canonical_url || link.research_project_sources.url
-                }
-                target="_blank"
-                rel="noreferrer"
-              >
-                {link.research_project_sources.title}
-              </a>
+              {safeHttpUrl(
+                link.research_project_sources.canonical_url || link.research_project_sources.url,
+              ) ? (
+                <a
+                  className="text-primary hover:underline"
+                  href={
+                    safeHttpUrl(
+                      link.research_project_sources.canonical_url ||
+                        link.research_project_sources.url,
+                    ) ?? undefined
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {link.research_project_sources.title}
+                </a>
+              ) : (
+                <span>{link.research_project_sources.title}</span>
+              )}
               {link.evidence_excerpt && (
                 <blockquote className="mt-1 border-l-2 pl-3 text-xs text-muted-foreground">
                   {link.evidence_excerpt}
@@ -334,14 +339,22 @@ export function ProjectReportList({
                   .sort((left, right) => left.citation_index - right.citation_index)
                   .map((item) => (
                     <li key={item.citation_index}>
-                      <a
-                        className="text-primary hover:underline"
-                        href={item.source_canonical_url || item.source_url}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        [{item.citation_index}] {item.source_title}
-                      </a>
+                      {safeHttpUrl(item.source_canonical_url || item.source_url) ? (
+                        <a
+                          className="text-primary hover:underline"
+                          href={
+                            safeHttpUrl(item.source_canonical_url || item.source_url) ?? undefined
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          [{item.citation_index}] {item.source_title}
+                        </a>
+                      ) : (
+                        <span>
+                          [{item.citation_index}] {item.source_title}
+                        </span>
+                      )}
                     </li>
                   ))}
               </ol>
@@ -368,14 +381,18 @@ export function ProjectSourceList({
         <li key={source.id} className="rounded-md border p-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <a
-                href={source.canonical_url || source.url}
-                target="_blank"
-                rel="noreferrer"
-                className="font-medium text-primary hover:underline"
-              >
-                {source.title}
-              </a>
+              {safeHttpUrl(source.canonical_url || source.url) ? (
+                <a
+                  href={safeHttpUrl(source.canonical_url || source.url) ?? undefined}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-primary hover:underline"
+                >
+                  {source.title}
+                </a>
+              ) : (
+                <span className="font-medium">{source.title}</span>
+              )}
               <p className="mt-1 truncate text-xs text-muted-foreground">
                 {source.domain || source.url}
               </p>

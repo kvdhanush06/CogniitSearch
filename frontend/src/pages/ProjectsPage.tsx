@@ -1,14 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import {
-  Archive,
-  BookOpen,
-  FileText,
-  FolderPlus,
-  Link2,
-  Plus,
-  Trash2,
-} from 'lucide-react';
+import { Archive, BookOpen, FileText, FolderPlus, Link2, Plus, Trash2 } from 'lucide-react';
 import { conversationsApi, researchProjectApi } from '@/api';
 import type {
   ConversationListItem,
@@ -696,12 +688,10 @@ export function ProjectsPage() {
                 fileQuestion={fileQuestion}
                 fileQuestionAnswer={fileQuestionAnswer}
                 busy={busy}
-                onUploadFile={uploadProjectFile}
+                onUploadFile={(event) => void uploadProjectFile(event)}
                 onToggleFile={(fileId, selected) =>
                   setSelectedFileIds((current) =>
-                    selected
-                      ? [...current, fileId]
-                      : current.filter((id) => id !== fileId),
+                    selected ? [...current, fileId] : current.filter((id) => id !== fileId),
                   )
                 }
                 onDownloadFile={(fileId) => downloadFile(detail.project.id, fileId)}
@@ -714,7 +704,7 @@ export function ProjectsPage() {
                   })
                 }
                 onQuestionChange={setFileQuestion}
-                onAskFiles={askProjectFiles}
+                onAskFiles={(event) => void askProjectFiles(event)}
               />
 
               <Card className="xl:col-span-2">

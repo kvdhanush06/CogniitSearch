@@ -39,7 +39,6 @@ export function buildRisReferences(collectionName: string, items: SourceCollecti
 
 export function sourceCollectionFilename(collectionName: string): string {
   const safeName = cleanRisValue(collectionName)
-    // eslint-disable-next-line no-control-regex -- filenames must not contain control bytes
     .replace(/[^\p{L}\p{N}._ -]/gu, '_')
     .trim()
     .replace(/^[_ .]+|[_ .]+$/g, '')

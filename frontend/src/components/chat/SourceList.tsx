@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { cn, safeHttpUrl } from '@/lib/utils';
 import { sourceCollectionApi } from '@/api';
 import type { SourceCollection } from '@/api';
 import { collectionTypeForSource, formatSourceCitation } from '@/lib/source-provenance';
@@ -110,14 +110,18 @@ export function SourceList({ sources, className = '' }: SourceListProps) {
                 {index + 1}
               </div>
               <div className="min-w-0 flex-1">
-                <a
-                  className="text-sm font-medium text-primary hover:underline"
-                  href={source.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {source.title}
-                </a>
+                {safeHttpUrl(source.url) ? (
+                  <a
+                    className="text-sm font-medium text-primary hover:underline"
+                    href={safeHttpUrl(source.url) ?? undefined}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {source.title}
+                  </a>
+                ) : (
+                  <span className="text-sm font-medium">{source.title}</span>
+                )}
                 <p className="mt-0.5 break-all text-xs text-muted-foreground">
                   {source.domain || source.url}
                 </p>

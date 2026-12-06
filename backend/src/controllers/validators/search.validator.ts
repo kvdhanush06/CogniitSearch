@@ -46,6 +46,10 @@ const dateRangeError = {
   path: ['dateTo'],
 };
 
+const booleanQuery = z
+  .union([z.boolean(), z.enum(['true', 'false'])])
+  .transform((value) => value === true || value === 'true');
+
 export const searchOptionsSchema = strictObject(searchOptionsShape).refine(
   hasValidDateRange,
   dateRangeError,
@@ -93,7 +97,7 @@ export type ReattachStreamParams = z.infer<typeof reattachStreamParamsSchema>;
 export const paginationQuerySchema = strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   offset: z.coerce.number().int().min(0).max(100000).default(0),
-  includeArchived: z.coerce.boolean().default(false),
+  includeArchived: booleanQuery.default(false),
 });
 
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
@@ -109,7 +113,7 @@ export const conversationRenameSchema = strictObject({
 
 export const conversationSearchSchema = strictObject({
   query: z.string().trim().min(1).max(200),
-  includeArchived: z.coerce.boolean().default(false),
+  includeArchived: booleanQuery.default(false),
 });
 
 export const conversationBranchSchema = strictObject({
@@ -135,7 +139,7 @@ export const projectUpdateSchema = strictObject({
 });
 export const projectSearchSchema = strictObject({
   query: z.string().trim().min(1).max(200),
-  includeArchived: z.coerce.boolean().default(false),
+  includeArchived: booleanQuery.default(false),
 });
 export const projectNoteCreateSchema = strictObject({
   title: z.string().trim().min(1).max(200),

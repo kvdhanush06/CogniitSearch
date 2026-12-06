@@ -1,6 +1,7 @@
 import type { SourceCollectionItem } from '@/api';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { safeHttpUrl } from '@/lib/utils';
 
 interface SavedSourcesCardProps {
   items: SourceCollectionItem[];
@@ -9,22 +10,12 @@ interface SavedSourcesCardProps {
   onRemove: (itemId: string) => void;
 }
 
-export function SavedSourcesCard({
-  items,
-  busy,
-  onExport,
-  onRemove,
-}: SavedSourcesCardProps) {
+export function SavedSourcesCard({ items, busy, onExport, onRemove }: SavedSourcesCardProps) {
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-3">
         <CardTitle>Saved sources ({items.length})</CardTitle>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={items.length === 0}
-          onClick={onExport}
-        >
+        <Button type="button" variant="outline" disabled={items.length === 0} onClick={onExport}>
           Export RIS
         </Button>
       </CardHeader>
@@ -37,14 +28,18 @@ export function SavedSourcesCard({
               <li key={item.id} className="rounded-md border p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <a
-                      className="font-medium text-primary hover:underline"
-                      href={item.canonical_url || item.url}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {item.title}
-                    </a>
+                    {safeHttpUrl(item.canonical_url || item.url) ? (
+                      <a
+                        className="font-medium text-primary hover:underline"
+                        href={safeHttpUrl(item.canonical_url || item.url) ?? undefined}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {item.title}
+                      </a>
+                    ) : (
+                      <span className="font-medium">{item.title}</span>
+                    )}
                     <p className="mt-1 break-all text-xs text-muted-foreground">
                       {item.domain || item.url} · {item.source_type}
                     </p>

@@ -29,9 +29,7 @@ interface RegistryRedisClient {
     script: string,
     keyCount: number,
     key: string,
-    claimToken: string,
-    value: string,
-    ttlSeconds: number,
+    ...args: Array<string | number>
   ): Promise<unknown>;
 }
 
@@ -44,6 +42,13 @@ local current = cjson.decode(raw)
 if current.claimToken ~= ARGV[1] then return 0 end
 redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
 return 1
+`;
+const RELEASE_SCRIPT = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then return 0 end
+local current = cjson.decode(raw)
+if current.claimToken ~= ARGV[1] then return 0 end
+return redis.call('DEL', KEYS[1])
 `;
 
 export function researchRequestKey(
@@ -122,6 +127,11 @@ export class ResearchRequestRegistry {
     status: Exclude<ResearchRequestStatus, 'running'>,
   ): Promise<void> {
     return this.update(handle, { status }, TERMINAL_TTL_SECONDS);
+  }
+
+  async release(handle: ResearchRequestHandle): Promise<void> {
+    const result = await this.client.eval(RELEASE_SCRIPT, 1, handle.key, handle.claimToken);
+    if (Number(result) !== 1) throw new Error('Research request reservation could not be released');
   }
 
   private async update(

@@ -14,29 +14,27 @@ export function buildAnswerContext(
   const rankedByUrl = new Map<string, SearchJobRanked>();
   for (const result of searchResult.ranked) rankedByUrl.set(result.url, result);
 
-  const sources = crawlResult.pages
-    .slice(0, contextLimit)
-    .flatMap((page) => {
-      const result = rankedByUrl.get(page.url);
-      if (!result) return [];
+  const sources = crawlResult.pages.slice(0, contextLimit).flatMap((page) => {
+    const result = rankedByUrl.get(page.url);
+    if (!result) return [];
 
-      const fullContent = page.content || '';
-      const content =
-        fullContent.length > MAX_SOURCE_CHARS
-          ? `${fullContent.slice(0, MAX_SOURCE_CHARS)}\n…[truncated]`
-          : fullContent;
+    const fullContent = page.content || '';
+    const content =
+      fullContent.length > MAX_SOURCE_CHARS
+        ? `${fullContent.slice(0, MAX_SOURCE_CHARS)}\n…[truncated]`
+        : fullContent;
 
-      return [
-        {
-          url: page.url,
-          title: page.title,
-          content,
-          relevanceScore: result.finalScore ?? 0,
-          publishedDate: result.publishedDate,
-          sourceType: sourceCategory(page.url),
-        },
-      ];
-    });
+    return [
+      {
+        url: page.url,
+        title: page.title,
+        content,
+        relevanceScore: result.finalScore ?? 0,
+        publishedDate: result.publishedDate,
+        sourceType: sourceCategory(page.url),
+      },
+    ];
+  });
 
   const contextString = sources
     .map(

@@ -3,23 +3,29 @@ import type { SearchMode, SearchOptions } from '@/api';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
+type ChatSearchFilters = Pick<
+  SearchOptions,
+  | 'dateFrom'
+  | 'dateTo'
+  | 'domain'
+  | 'sourceType'
+  | 'contentType'
+  | 'language'
+  | 'country'
+  | 'region'
+  | 'freshness'
+  | 'maxResults'
+  | 'enableCrawl'
+  | 'enableRanking'
+>;
+
 interface ChatInputProps {
   onSend: (message: string) => void | Promise<void>;
   onCancel?: () => void;
   mode?: SearchMode;
   onModeChange?: (mode: SearchMode) => void;
-  filters?: Pick<
-    SearchOptions,
-    | 'dateFrom'
-    | 'dateTo'
-    | 'domain'
-    | 'sourceType'
-    | 'contentType'
-    | 'language'
-    | 'region'
-    | 'freshness'
-  >;
-  onFiltersChange?: (filters: ChatInputProps['filters']) => void;
+  filters?: ChatSearchFilters;
+  onFiltersChange?: (filters: ChatSearchFilters) => void;
   disabled?: boolean;
   placeholder?: string;
   /**
@@ -64,7 +70,6 @@ export function ChatInput({
     if (initialValue) {
       setInput(initialValue);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialValue]);
 
   const handleSubmit = (e: FormEvent) => {
@@ -77,9 +82,12 @@ export function ChatInput({
     setInput('');
   };
 
-  const updateFilter = (key: keyof NonNullable<ChatInputProps['filters']>, value: string) => {
+  const updateFilter = <Key extends keyof ChatSearchFilters>(
+    key: Key,
+    value: ChatSearchFilters[Key],
+  ) => {
     if (!onFiltersChange) return;
-    onFiltersChange({ ...filters, [key]: value || undefined });
+    onFiltersChange({ ...filters, [key]: value === '' ? undefined : value });
   };
 
   return (
@@ -111,12 +119,12 @@ export function ChatInput({
           <summary className="cursor-pointer rounded-md border border-input px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground">
             Search filters
           </summary>
-          <div className="absolute z-20 mt-2 grid w-[min(92vw,34rem)] grid-cols-1 gap-3 rounded-lg border border-border bg-background p-4 shadow-xl sm:grid-cols-2">
+          <div className="absolute z-20 mt-2 grid max-h-[70vh] w-[min(92vw,34rem)] grid-cols-1 gap-3 overflow-auto rounded-lg border border-border bg-background p-4 shadow-xl sm:grid-cols-2">
             <label className="grid gap-1 text-xs text-muted-foreground">
               Domain
               <input
                 value={filters.domain ?? ''}
-                onChange={(e) => updateFilter('domain', e.target.value)}
+                onChange={(e) => updateFilter('domain', e.target.value || undefined)}
                 placeholder="arxiv.org"
                 className="rounded border border-input bg-background px-2 py-1.5 text-foreground"
               />
@@ -125,7 +133,12 @@ export function ChatInput({
               Freshness
               <select
                 value={filters.freshness ?? 'none'}
-                onChange={(e) => updateFilter('freshness', e.target.value)}
+                onChange={(e) =>
+                  updateFilter(
+                    'freshness',
+                    (e.target.value || undefined) as SearchOptions['freshness'],
+                  )
+                }
                 className="rounded border border-input bg-background px-2 py-1.5 text-foreground"
               >
                 <option value="none">Any date</option>
@@ -138,7 +151,12 @@ export function ChatInput({
               Source type
               <select
                 value={filters.sourceType ?? ''}
-                onChange={(e) => updateFilter('sourceType', e.target.value)}
+                onChange={(e) =>
+                  updateFilter(
+                    'sourceType',
+                    (e.target.value || undefined) as SearchOptions['sourceType'],
+                  )
+                }
                 className="rounded border border-input bg-background px-2 py-1.5 text-foreground"
               >
                 <option value="">Any source</option>
@@ -152,7 +170,12 @@ export function ChatInput({
               Content type
               <select
                 value={filters.contentType ?? ''}
-                onChange={(e) => updateFilter('contentType', e.target.value)}
+                onChange={(e) =>
+                  updateFilter(
+                    'contentType',
+                    (e.target.value || undefined) as SearchOptions['contentType'],
+                  )
+                }
                 className="rounded border border-input bg-background px-2 py-1.5 text-foreground"
               >
                 <option value="">Any content</option>
@@ -164,7 +187,7 @@ export function ChatInput({
               Language
               <input
                 value={filters.language ?? ''}
-                onChange={(e) => updateFilter('language', e.target.value)}
+                onChange={(e) => updateFilter('language', e.target.value || undefined)}
                 placeholder="en"
                 className="rounded border border-input bg-background px-2 py-1.5 text-foreground"
               />
@@ -173,8 +196,27 @@ export function ChatInput({
               Region
               <input
                 value={filters.region ?? ''}
-                onChange={(e) => updateFilter('region', e.target.value)}
+                onChange={(e) => updateFilter('region', e.target.value || undefined)}
                 placeholder="United States"
+                className="rounded border border-input bg-background px-2 py-1.5 text-foreground"
+              />
+            </label>
+            <label className="grid gap-1 text-xs text-muted-foreground">
+              Country code
+              <input
+                value={filters.country ?? ''}
+                onChange={(e) =>
+                  updateFilter(
+                    'country',
+                    e.target.value
+                      .replace(/[^a-z]/gi, '')
+                      .toUpperCase()
+                      .slice(0, 2) || undefined,
+                  )
+                }
+                placeholder="US"
+                maxLength={2}
+                autoComplete="country"
                 className="rounded border border-input bg-background px-2 py-1.5 text-foreground"
               />
             </label>
@@ -183,7 +225,7 @@ export function ChatInput({
               <input
                 type="date"
                 value={filters.dateFrom ?? ''}
-                onChange={(e) => updateFilter('dateFrom', e.target.value)}
+                onChange={(e) => updateFilter('dateFrom', e.target.value || undefined)}
                 className="rounded border border-input bg-background px-2 py-1.5 text-foreground"
               />
             </label>
@@ -192,9 +234,39 @@ export function ChatInput({
               <input
                 type="date"
                 value={filters.dateTo ?? ''}
-                onChange={(e) => updateFilter('dateTo', e.target.value)}
+                onChange={(e) => updateFilter('dateTo', e.target.value || undefined)}
                 className="rounded border border-input bg-background px-2 py-1.5 text-foreground"
               />
+            </label>
+            <label className="grid gap-1 text-xs text-muted-foreground">
+              Maximum results
+              <input
+                type="number"
+                min={1}
+                max={50}
+                value={filters.maxResults ?? ''}
+                placeholder="Mode default"
+                onChange={(e) =>
+                  updateFilter('maxResults', e.target.value ? Number(e.target.value) : undefined)
+                }
+                className="rounded border border-input bg-background px-2 py-1.5 text-foreground"
+              />
+            </label>
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={filters.enableCrawl ?? true}
+                onChange={(e) => updateFilter('enableCrawl', e.target.checked)}
+              />
+              Read source pages
+            </label>
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={filters.enableRanking ?? true}
+                onChange={(e) => updateFilter('enableRanking', e.target.checked)}
+              />
+              Rank by relevance
             </label>
           </div>
         </details>

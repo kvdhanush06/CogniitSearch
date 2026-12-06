@@ -243,6 +243,30 @@ function splitCitationSentences(text: string): string[] {
   return text.split(/[.!?]+/).filter((sentence) => sentence.trim().length > 0);
 }
 
+const HTML_ENTITIES: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => HTML_ENTITIES[character] ?? character);
+}
+
+function safeCitationUrl(value: string): string | null {
+  try {
+    const url = new URL(value);
+    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password) {
+      return null;
+    }
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 /**
  * CitationService class - handles citation validation, evidence extraction,
  * source quality scoring, and UI formatting
@@ -529,6 +553,7 @@ export class CitationService {
   /** Format a single citation for UI display */
   formatSingleCitation(citation: Citation, analysis: CitationAnalysis): string {
     const qualityScore = analysis.sourceQualityScores[citation.sourceUrl] || 0;
+    const sourceUrl = safeCitationUrl(citation.sourceUrl);
     const typeLabels: Record<SourceType, string> = {
       [SourceType.Primary]: 'Primary',
       [SourceType.Secondary]: 'Secondary',
@@ -537,12 +562,12 @@ export class CitationService {
 
     return `
     <div class="citation-item">
-      <strong>${citation.marker}</strong> ${citation.sourceTitle}
+      <strong>${escapeHtml(citation.marker)}</strong> ${escapeHtml(citation.sourceTitle)}
       <span class="citation-type">${typeLabels[citation.sourceType]}</span>
       <span class="citation-quality">Quality: ${qualityScore}%</span>
-      <p class="citation-evidence">Evidence: "${citation.evidence || 'N/A'}"</p>
+      <p class="citation-evidence">Evidence: "${escapeHtml(citation.evidence || 'N/A')}"</p>
       <p class="citation-claims">${citation.claims.length > 0 ? `Supports ${citation.claims.length} claims` : 'No specific claims'}</p>
-      <a href="${citation.sourceUrl}" target="_blank" class="citation-url">View source</a>
+      ${sourceUrl ? `<a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer" class="citation-url">View source</a>` : ''}
     </div>
   `;
   }

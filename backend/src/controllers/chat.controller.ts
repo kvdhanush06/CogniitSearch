@@ -13,6 +13,7 @@ import { messageProvenanceRepository } from '../repositories/message-provenance.
 import { titleService } from '../services/title.service.js';
 import { StreamSubscriber } from '../services/stream.subscriber.js';
 import { completedAnswerForRequest } from '../services/completed-stream-replay.js';
+import { researchAdmission, type ResearchAdmissionLease } from '../services/research-admission.js';
 import {
   ResearchRequestRegistry,
   type ResearchRequestHandle,
@@ -49,6 +50,7 @@ function buildAssistantSources(answer: string, context: BuiltContext) {
 
 export async function chat(req: Request, res: Response): Promise<void> {
   let reservationHandle: ResearchRequestHandle | undefined;
+  let admissionLease: ResearchAdmissionLease | undefined;
   try {
     const request = req.body as ChatRequest;
     const {
@@ -186,6 +188,37 @@ export async function chat(req: Request, res: Response): Promise<void> {
         return;
       }
       reservationHandle = reservation.handle;
+
+      try {
+        admissionLease = (await researchAdmission.reserve()) ?? undefined;
+      } catch (error) {
+        await releaseUnstartedReservation(reservationHandle);
+        reservationHandle = undefined;
+        logger.error({ err: error, userId, requestId }, 'Research admission check failed');
+        res.status(StatusCodes.SERVICE_UNAVAILABLE).json({
+          success: false,
+          error: {
+            message: 'Research is temporarily unavailable',
+            code: 'RESEARCH_ADMISSION_UNAVAILABLE',
+          },
+        });
+        return;
+      }
+
+      if (!admissionLease) {
+        await releaseUnstartedReservation(reservationHandle);
+        reservationHandle = undefined;
+        res.setHeader('Retry-After', '5');
+        res.status(StatusCodes.TOO_MANY_REQUESTS).json({
+          success: false,
+          error: {
+            message: 'Research capacity is temporarily full',
+            code: 'RESEARCH_CAPACITY_REACHED',
+            details: { retryAfterSeconds: 5 },
+          },
+        });
+        return;
+      }
     }
 
     startEventStream(res);
@@ -244,7 +277,19 @@ export async function chat(req: Request, res: Response): Promise<void> {
       success: false,
       error: { message: 'Chat failed', code: 'CHAT_ERROR' },
     });
+  } finally {
+    if (admissionLease) {
+      await admissionLease.release().catch((error: unknown) => {
+        logger.warn({ err: error }, 'Research admission lease release failed; it will expire');
+      });
+    }
   }
+}
+
+async function releaseUnstartedReservation(handle: ResearchRequestHandle): Promise<void> {
+  await researchRequestRegistry.release(handle).catch((error: unknown) => {
+    logger.warn({ err: error }, 'Unstarted research request reservation release failed');
+  });
 }
 
 async function relayReservedAnswer(res: Response, record: ResearchRequestRecord): Promise<void> {

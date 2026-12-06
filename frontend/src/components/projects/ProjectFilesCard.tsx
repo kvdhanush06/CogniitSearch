@@ -42,8 +42,8 @@ export function ProjectFilesCard({
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-sm text-muted-foreground">
-          Upload PDF, DOCX, TXT, Markdown, or CSV files. Up to 20 files and 250 MB per
-          project; each file is limited to 50 MB.
+          Upload PDF, DOCX, TXT, Markdown, or CSV files. Up to 20 files and 250 MB per project; each
+          file is limited to 50 MB.
         </p>
         <form
           onSubmit={(event) => void onUploadFile(event)}
@@ -71,9 +71,7 @@ export function ProjectFilesCard({
                     <input
                       type="checkbox"
                       checked={selectedFileIds.includes(file.id)}
-                      disabled={
-                        !selectedFileIds.includes(file.id) && selectedFileIds.length >= 10
-                      }
+                      disabled={!selectedFileIds.includes(file.id) && selectedFileIds.length >= 10}
                       onChange={(event) => onToggleFile(file.id, event.target.checked)}
                       aria-label={`Include ${file.filename} in document questions`}
                     />
@@ -110,9 +108,7 @@ export function ProjectFilesCard({
                     </Button>
                   </div>
                 </div>
-                {file.summary && (
-                  <p className="text-sm text-muted-foreground">{file.summary}</p>
-                )}
+                {file.summary && <p className="text-sm text-muted-foreground">{file.summary}</p>}
                 {file.key_points.length > 0 && (
                   <ul className="list-disc space-y-1 pl-5 text-sm">
                     {file.key_points.slice(0, 5).map((point, index) => (

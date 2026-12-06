@@ -1,0 +1,8 @@
+User-agent: *
+Disallow: /login
+Disallow: /projects
+Disallow: /collections
+Disallow: /templates
+Disallow: /chat
+
+Sitemap: https://cogniitsearch.allkvd.dev/sitemap.xml

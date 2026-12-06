@@ -72,6 +72,8 @@ const envSchema = z.object({
   BULLMQ_DEFAULT_ATTEMPTS: z.coerce.number().int().positive().default(3),
   BULLMQ_BACKOFF_TYPE: z.enum(['exponential', 'fixed']).default('exponential'),
   BULLMQ_BACKOFF_DELAY: z.coerce.number().int().positive().default(1000),
+  RESEARCH_MAX_ADMITTED_RUNS: z.coerce.number().int().positive().default(100),
+  RESEARCH_ADMISSION_LEASE_SECONDS: z.coerce.number().int().min(1200).default(1800),
   USE_BULLMQ: z
     .string()
     .default('true')

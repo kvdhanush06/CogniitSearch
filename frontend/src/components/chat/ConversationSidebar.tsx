@@ -1,15 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import {
-  MessageSquare,
-  Plus,
-  Trash2,
-  Loader2,
-  Archive,
-  Copy,
-  Pin,
-  Search,
-} from 'lucide-react';
+import { MessageSquare, Plus, Trash2, Loader2, Archive, Copy, Pin, Search } from 'lucide-react';
 import { conversationsApi } from '@/api';
 import { useConversations } from '@/hooks';
 import { useChatStore, useChatSessionStore } from '@/store';
