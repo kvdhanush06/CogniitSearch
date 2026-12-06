@@ -14,12 +14,10 @@
     "start": "node dist/server.js",
     "start:workers": "node dist/workers/run.js",
     "start:all": "npm-run-all -p start start:workers",
-    "evaluate:retrieval": "tsx evaluation/run-retrieval-evaluation.ts",
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",
     "format": "prettier --write \"src/**/*.ts\"",
     "type-check": "tsc --noEmit",
-    "type-check:evaluation": "tsc --noEmit -p evaluation/tsconfig.json",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\""
   },
   "dependencies": {
