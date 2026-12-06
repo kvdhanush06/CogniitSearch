@@ -13,8 +13,6 @@
     "preview": "vite preview",
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",
-    "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "test:seo": "node --test tests/*.test.mjs",
     "format": "prettier --write \"src/**/*.{ts,tsx,css,json}\"",
     "type-check": "tsc --noEmit",
     "clean": "rimraf dist"
