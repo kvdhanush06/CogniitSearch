@@ -146,5 +146,3 @@ export class ResearchRequestRegistry {
     if (Number(result) !== 1) throw new Error('Research request reservation could not be updated');
   }
 }
-
-export const __test__ = { ACTIVE_TTL_SECONDS, TERMINAL_TTL_SECONDS, UPDATE_SCRIPT };

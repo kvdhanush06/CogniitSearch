@@ -149,7 +149,7 @@ function isSubstantiveClaim(sentence: string): boolean {
   return meaningfulTerms(sentence.replace(/\[\d+\]/g, '')).length >= 4;
 }
 
-/** Conservative lexical support check; semantic entailment still needs evaluation. */
+/** Conservative lexical support check; it does not establish semantic entailment. */
 export function findSupportingEvidence(sourceContent: string, claim: string): EvidenceMatch {
   const claimTerms = [...new Set(meaningfulTerms(claim))];
   const claimNumbers = numericTokens(claim);

@@ -134,4 +134,3 @@ export function handleGroqError(error: unknown): never {
 }
 
 export const groqHttpClient: AxiosInstance = createGroqAxiosInstance();
-export const __test__ = { withRetry };

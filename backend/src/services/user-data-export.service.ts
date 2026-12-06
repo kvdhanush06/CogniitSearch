@@ -223,5 +223,3 @@ export async function* exportUserData(
   if (signal?.aborted) throw new Error('Export cancelled');
   yield { type: 'complete', schemaVersion: 1, completedAt: new Date().toISOString() };
 }
-
-export const __test__ = { PAGE_SIZE, TABLES };

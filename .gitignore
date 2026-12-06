@@ -1,9 +1,7 @@
 # ============================================================
 # CogniitSearch — Root .gitignore
 # ============================================================
-# Each subproject (backend/, frontend/) has its own .gitignore
-# for tooling-specific paths. This file handles cross-cutting
-# concerns plus anything that lives at the repo root.
+# Root rules apply across backend/, frontend/, and repository-level files.
 # ============================================================
 
 # --- Node.js (in case anything is hoisted to root) ---
@@ -25,7 +23,6 @@ build/
 .env.development
 .env.production
 .env.staging
-.env.test
 .env.*.local
 !.env.example
 *.pem
@@ -59,11 +56,6 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# --- Testing / Coverage ---
-coverage/
-.nyc_output/
-*.lcov
-
 # --- Redis (local dev) ---
 dump.rdb
 *.rdb
@@ -73,14 +65,10 @@ dump.rdb
 .parcel-cache/
 .turbo/
 
-# --- Plans / specs (intentionally not committed) ---
-# Keep docs/superpowers/specs/ committed — only ignore scratch notes.
+# --- Temporary local artifacts ---
 *.tmp
 *.bak
 
-# --- Audit / handoff artifacts ---
-# AUDIT.md and CLAUDE.md are ignored. .remember/ is session-local.
-AUDIT.md
-CLAUDE.md
+# --- Local agent state ---
 .remember/
 .agent-trace/

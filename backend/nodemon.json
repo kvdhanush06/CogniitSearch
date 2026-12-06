@@ -1,6 +1,6 @@
 {
   "watch": ["src"],
   "ext": "ts,json",
-  "ignore": ["node_modules", "dist", "tests"],
+  "ignore": ["node_modules", "dist"],
   "exec": "tsx --env-file=.env src/server.ts"
 }

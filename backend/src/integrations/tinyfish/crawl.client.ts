@@ -282,4 +282,3 @@ export class TinyfishCrawlClient {
 }
 
 export const tinyfishCrawlClient = new TinyfishCrawlClient();
-export const __test__ = { withRetry };

@@ -244,4 +244,3 @@ export class TinyfishSearchClient {
 }
 
 export const tinyfishSearchClient = new TinyfishSearchClient();
-export const __test__ = { withRetry };

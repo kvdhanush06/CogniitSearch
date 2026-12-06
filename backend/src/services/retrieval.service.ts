@@ -390,4 +390,3 @@ export class RetrievalService {
 }
 
 export const retrievalService = new RetrievalService();
-export const __test__ = { fetchPublicPage };

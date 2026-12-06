@@ -1,7 +1,6 @@
 # Ignore everything that's not needed in the image.
 node_modules
 dist
-coverage
 .env
 .env.local
 .env.*.local

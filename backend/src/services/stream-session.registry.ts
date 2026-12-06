@@ -62,6 +62,3 @@ export class StreamSessionRegistry {
 }
 
 export const streamSessionRegistry = new StreamSessionRegistry();
-
-// Re-export for tests / external callers that need to set a different TTL.
-export const __test__ = { keyFor, KEY_PREFIX, env };
