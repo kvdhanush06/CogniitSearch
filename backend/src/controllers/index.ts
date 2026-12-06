@@ -1,4 +1,5 @@
 export { search } from './search.controller.js';
+export { exportAccountData } from './data-export.controller.js';
 export { getSearchFilterResponse } from './search-filter.controller.js';
 export { chat } from './chat.controller.js';
 export { startGoogleSignIn, handleOAuthCallback, logout, me } from './auth.controller.js';
