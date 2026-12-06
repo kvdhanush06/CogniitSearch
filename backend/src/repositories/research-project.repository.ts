@@ -31,6 +31,67 @@ export interface ResearchProjectFinding {
   }>;
 }
 
+export interface ResearchProjectSource {
+  id: string;
+  project_id: string;
+  user_id: string;
+  url: string;
+  canonical_url: string | null;
+  title: string;
+  domain: string | null;
+  source_type: string;
+  evidence_excerpt: string | null;
+  note: string;
+  created_at: string;
+}
+
+export interface ResearchProjectConversation {
+  conversation_id: string;
+  created_at: string;
+  conversations: {
+    id: string;
+    title: string;
+    query: string;
+    status: string;
+    archived: boolean;
+    updated_at: string;
+  };
+}
+
+export interface ResearchProjectNote {
+  id: string;
+  project_id: string;
+  user_id: string;
+  title: string;
+  content: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ResearchProjectReportSource {
+  source_id: string;
+  citation_index: number;
+  source_title: string;
+  source_url: string;
+  source_canonical_url: string | null;
+  source_domain: string | null;
+  source_type: string;
+}
+
+export interface ResearchProjectReportRecord {
+  id: string;
+  project_id: string;
+  user_id: string;
+  title: string;
+  content: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ResearchProjectReport extends ResearchProjectReportRecord {
+  research_project_report_sources: ResearchProjectReportSource[];
+}
+
 export class ResearchProjectRepository {
   async listFindings(userId: string, projectId: string): Promise<ResearchProjectFinding[]> {
     const { data, error } = await supabaseAdmin
@@ -214,7 +275,10 @@ export class ResearchProjectRepository {
     return (count ?? 0) > 0;
   }
 
-  async listConversations(userId: string, projectId: string): Promise<unknown[]> {
+  async listConversations(
+    userId: string,
+    projectId: string,
+  ): Promise<ResearchProjectConversation[]> {
     const { data, error } = await supabaseAdmin
       .from('research_project_conversations')
       .select(
@@ -225,10 +289,10 @@ export class ResearchProjectRepository {
       .order('created_at', { ascending: false });
     if (error)
       throw new Error(`ResearchProjectRepository.listConversations failed: ${error.message}`);
-    return data ?? [];
+    return (data ?? []) as ResearchProjectConversation[];
   }
 
-  async listSources(userId: string, projectId: string): Promise<unknown[]> {
+  async listSources(userId: string, projectId: string): Promise<ResearchProjectSource[]> {
     const { data, error } = await supabaseAdmin
       .from('research_project_sources')
       .select('*')
@@ -236,7 +300,7 @@ export class ResearchProjectRepository {
       .eq('project_id', projectId)
       .order('created_at', { ascending: false });
     if (error) throw new Error(`ResearchProjectRepository.listSources failed: ${error.message}`);
-    return data ?? [];
+    return (data ?? []) as ResearchProjectSource[];
   }
 
   async saveSource(
@@ -251,7 +315,7 @@ export class ResearchProjectRepository {
       evidenceExcerpt?: string;
       note: string;
     },
-  ): Promise<unknown> {
+  ): Promise<ResearchProjectSource> {
     const { data, error } = await supabaseAdmin
       .from('research_project_sources')
       .upsert(
@@ -271,7 +335,7 @@ export class ResearchProjectRepository {
       .select('*')
       .single();
     if (error) throw new Error(`ResearchProjectRepository.saveSource failed: ${error.message}`);
-    return data;
+    return data as ResearchProjectSource;
   }
 
   async removeSource(userId: string, projectId: string, sourceId: string): Promise<boolean> {
@@ -285,7 +349,7 @@ export class ResearchProjectRepository {
     return (count ?? 0) > 0;
   }
 
-  async listNotes(userId: string, projectId: string): Promise<unknown[]> {
+  async listNotes(userId: string, projectId: string): Promise<ResearchProjectNote[]> {
     const { data, error } = await supabaseAdmin
       .from('research_project_notes')
       .select('*')
@@ -293,10 +357,10 @@ export class ResearchProjectRepository {
       .eq('project_id', projectId)
       .order('updated_at', { ascending: false });
     if (error) throw new Error(`ResearchProjectRepository.listNotes failed: ${error.message}`);
-    return data ?? [];
+    return (data ?? []) as ResearchProjectNote[];
   }
 
-  async listReports(userId: string, projectId: string): Promise<unknown[]> {
+  async listReports(userId: string, projectId: string): Promise<ResearchProjectReport[]> {
     const { data, error } = await supabaseAdmin
       .from('research_project_reports')
       .select(
@@ -306,14 +370,14 @@ export class ResearchProjectRepository {
       .eq('project_id', projectId)
       .order('updated_at', { ascending: false });
     if (error) throw new Error(`ResearchProjectRepository.listReports failed: ${error.message}`);
-    return data ?? [];
+    return (data ?? []) as ResearchProjectReport[];
   }
 
   async createReport(
     userId: string,
     projectId: string,
     input: { title: string; content: string; sourceIds: string[] },
-  ): Promise<unknown> {
+  ): Promise<ResearchProjectReportRecord> {
     const { data, error } = await supabaseAdmin.rpc('save_research_project_report', {
       p_user_id: userId,
       p_project_id: projectId,
@@ -322,21 +386,21 @@ export class ResearchProjectRepository {
       p_source_ids: input.sourceIds,
     });
     if (error) throw new Error(`ResearchProjectRepository.createReport failed: ${error.message}`);
-    return data;
+    return data as ResearchProjectReportRecord;
   }
 
   async createNote(
     userId: string,
     projectId: string,
     input: { title: string; content: string },
-  ): Promise<unknown> {
+  ): Promise<ResearchProjectNote> {
     const { data, error } = await supabaseAdmin
       .from('research_project_notes')
       .insert({ ...input, project_id: projectId, user_id: userId })
       .select('*')
       .single();
     if (error) throw new Error(`ResearchProjectRepository.createNote failed: ${error.message}`);
-    return data;
+    return data as ResearchProjectNote;
   }
 
   async updateNote(
@@ -344,7 +408,7 @@ export class ResearchProjectRepository {
     projectId: string,
     noteId: string,
     input: { title?: string; content?: string },
-  ): Promise<unknown | null> {
+  ): Promise<ResearchProjectNote | null> {
     const { data, error } = await supabaseAdmin
       .from('research_project_notes')
       .update(input)
@@ -354,7 +418,7 @@ export class ResearchProjectRepository {
       .select('*')
       .maybeSingle();
     if (error) throw new Error(`ResearchProjectRepository.updateNote failed: ${error.message}`);
-    return data;
+    return data as ResearchProjectNote | null;
   }
 
   async deleteNote(userId: string, projectId: string, noteId: string): Promise<boolean> {

@@ -173,15 +173,7 @@ export async function generateProjectReport(req: Request, res: Response): Promis
   try {
     const project = await ownedProject(req, res);
     if (!project) return;
-    const storedSources = (await projects.listSources(req.user!.id, project.id)) as Array<{
-      id: string;
-      url: string;
-      canonical_url: string | null;
-      title: string;
-      domain: string | null;
-      source_type: string;
-      evidence_excerpt: string | null;
-    }>;
+    const storedSources = await projects.listSources(req.user!.id, project.id);
     const sources = storedSources.filter((source) => source.evidence_excerpt?.trim());
     if (sources.length === 0) {
       return fail(

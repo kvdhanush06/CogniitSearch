@@ -21,7 +21,15 @@ export {
   ResearchProjectRepository,
   researchProjectRepository,
 } from './research-project.repository.js';
-export type { ResearchProject } from './research-project.repository.js';
+export type {
+  ResearchProject,
+  ResearchProjectConversation,
+  ResearchProjectNote,
+  ResearchProjectReport,
+  ResearchProjectReportRecord,
+  ResearchProjectReportSource,
+  ResearchProjectSource,
+} from './research-project.repository.js';
 
 export {
   ResearchProjectFileRepository,

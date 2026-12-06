@@ -1,4 +1,3 @@
-// Base job data interface
 import type { SearchMode, SearchPipelineConfig } from '../services/search.types.js';
 
 export interface BaseJobData {
@@ -9,7 +8,6 @@ export interface BaseJobData {
   createdAt: string;
 }
 
-// Search job interfaces
 export interface SearchJobData extends BaseJobData {
   query: string;
   mode?: SearchMode;
@@ -51,7 +49,6 @@ export interface SearchJobResult {
   correlationId: string;
 }
 
-// Crawl job interfaces
 export interface CrawlJobData extends BaseJobData {
   urls: string[];
   maxDepth?: number;
@@ -78,7 +75,6 @@ export interface CrawlJobResult {
   correlationId: string;
 }
 
-// Answer job interfaces
 export interface AnswerJobData extends BaseJobData {
   query: string;
   mode?: SearchMode;
@@ -112,7 +108,6 @@ export interface AnswerJobResult {
   correlationId: string;
 }
 
-// Job name constants
 export const JobNames = {
   SEARCH: 'search',
   CRAWL: 'crawl',
@@ -121,8 +116,6 @@ export const JobNames = {
 
 export type JobName = (typeof JobNames)[keyof typeof JobNames];
 
-// Job result union type
 export type JobResult = SearchJobResult | CrawlJobResult | AnswerJobResult;
 
-// Job data union type
 export type JobData = SearchJobData | CrawlJobData | AnswerJobData;

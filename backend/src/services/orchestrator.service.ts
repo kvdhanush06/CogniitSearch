@@ -17,11 +17,10 @@ import type {
   SearchJobResult,
 } from '../jobs/index.js';
 import type { BuiltContext, SearchMode, SearchPipelineConfig } from './search.types.js';
-import { sourceCategory } from './search-filtering.js';
 import { isRemovableQueuedJobState } from './queue-cancellation.js';
 import { markResearchCancelled } from './research-cancellation.js';
 import { ResearchRunTimeoutError, RunDeadline, type DeadlineScheduler } from './run-deadline.js';
-import type { RankedResult, CrawledPage } from './search.types.js';
+import { buildAnswerContext } from './orchestrator-context.js';
 
 interface OrchestratorJob {
   id?: string;
@@ -139,12 +138,6 @@ const STAGE_LABELS: Record<PipelineStage, string> = {
   citation: 'Attaching citations…',
 };
 
-// Max characters per source when building the answer-job context.
-// 5 sources × 3000 chars = 15K chars (~4K tokens) for context alone,
-// leaving headroom for the system prompt + question + completion within
-// Groq's 32K request limit. Without this cap a single beefy page can
-// push the request past the limit and return 413.
-const MAX_SOURCE_CHARS = 3000;
 const RUN_TIMEOUT_MS = 15 * 60 * 1000;
 const STAGE_TIMEOUT_MS = 5 * 60 * 1000;
 const USER_CANCELLED = Symbol('Request cancelled');
@@ -320,82 +313,7 @@ export class Orchestrator {
 
       this.emit('context', 'Composing context…', crawlResult.totalPages);
 
-      // --- Build context from crawl result ---
-      const rankedByUrl = new Map<string, RankedResult>();
-      for (const r of searchResult.ranked) {
-        rankedByUrl.set(r.url, r as unknown as RankedResult);
-      }
-      const crawledByUrl = new Map<string, CrawledPage>();
-      for (const page of crawlResult.pages) {
-        crawledByUrl.set(page.url, {
-          url: page.url,
-          title: page.title,
-          content: page.content,
-          markdown: page.content,
-          metadata: {
-            description: page.metadata.description,
-            author: page.metadata.author,
-            publishedDate: page.metadata.publishedDate,
-            siteName: page.metadata.siteName,
-            ogImage: page.metadata.ogImage,
-            wordCount: page.metadata.wordCount,
-          },
-          links: [],
-        });
-      }
-      // Drop sources that didn't crawl.
-      const validUrls = crawlResult.pages.slice(0, contextLimit).map((p) => p.url);
-      const ranked = validUrls
-        .map((u) => rankedByUrl.get(u))
-        .filter((r): r is RankedResult => Boolean(r));
-
-      const sources = ranked.map((r, i) => {
-        const page = crawledByUrl.get(r.url)!;
-        const fullContent = page.markdown || page.content || '';
-        // Cap each source to ~3000 chars so the answer-job payload
-        // stays well under Groq's 32K request limit even with 5
-        // sources, a long system prompt, and citation guidance. Without
-        // this cap, large pages stack up and Groq returns 413.
-        const content =
-          fullContent.length > MAX_SOURCE_CHARS
-            ? `${fullContent.slice(0, MAX_SOURCE_CHARS)}\n…[truncated]`
-            : fullContent;
-        return {
-          url: page.url,
-          title: page.title,
-          content,
-          relevanceScore: r.finalScore ?? 0,
-          publishedDate: r.publishedDate,
-          sourceType: sourceCategory(page.url),
-          index: i + 1,
-        };
-      });
-
-      const contextString = sources
-        .map((s, i) => `[Source ${i + 1}]: ${s.title}\nURL: ${s.url}\n\n${s.content}\n---`)
-        .join('\n\n');
-
-      const builtContext: BuiltContext = {
-        query: opts.query,
-        retrievedAt: new Date().toISOString(),
-        sources: sources.map((s) => ({
-          url: s.url,
-          title: s.title,
-          content: s.content,
-          relevanceScore: s.relevanceScore,
-          domain: new URL(s.url).hostname,
-          publishedDate: s.publishedDate,
-          sourceType: s.sourceType,
-        })),
-        totalSources: sources.length,
-        contextLength: contextString.length,
-        metadata: {
-          searchDuration: 0,
-          crawlDuration: 0,
-          rankingDuration: 0,
-          totalDuration: 0,
-        },
-      };
+      const builtContext = buildAnswerContext(opts.query, searchResult, crawlResult, contextLimit);
 
       // --- Stage 3: answer ---
       logger.info({ correlationId, sources: builtContext.sources.length }, 'Enqueuing answer job');

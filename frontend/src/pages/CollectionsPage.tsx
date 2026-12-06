@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { conversationsApi, researchProjectApi, sourceCollectionApi } from '@/api';
+import { SavedSourcesCard } from '@/components/collections/SavedSourcesCard';
 import type {
   ConversationListItem,
   ProjectSource,
@@ -91,7 +92,7 @@ export function CollectionsPage() {
       );
   }, [importProjectId]);
 
-  async function run(action: () => Promise<void>): Promise<void> {
+  async function runCollectionAction(action: () => Promise<void>): Promise<void> {
     setBusy(true);
     setError('');
     setMessage('');
@@ -118,7 +119,7 @@ export function CollectionsPage() {
       ...(scope === 'conversation' ? { conversationId: scopeResourceId } : {}),
       name: newName.trim(),
     };
-    await run(async () => {
+    await runCollectionAction(async () => {
       const { collection } = await sourceCollectionApi.create(input);
       setNewName('');
       await refresh(collection.id);
@@ -129,7 +130,7 @@ export function CollectionsPage() {
   async function saveDetails(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (!selected) return;
-    await run(async () => {
+    await runCollectionAction(async () => {
       await sourceCollectionApi.update(selected.id, { name: name.trim(), description });
       await refresh(selected.id);
       setMessage('Collection details saved.');
@@ -143,7 +144,7 @@ export function CollectionsPage() {
       setError('Enter a source title and URL.');
       return;
     }
-    await run(async () => {
+    await runCollectionAction(async () => {
       await sourceCollectionApi.addItem(selected.id, {
         title: title.trim(),
         url: url.trim(),
@@ -163,7 +164,7 @@ export function CollectionsPage() {
   async function importSource(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (!selected || !importProjectId || !importSourceId) return;
-    await run(async () => {
+    await runCollectionAction(async () => {
       await sourceCollectionApi.importProjectSource(selected.id, importProjectId, importSourceId);
       await refresh(selected.id);
       setMessage('Saved project source copied to this collection.');
@@ -228,7 +229,7 @@ export function CollectionsPage() {
                   onChange={(event) => {
                     const id = event.target.value;
                     setSelectedId(id);
-                    void run(async () => {
+                    void runCollectionAction(async () => {
                       const detail = await sourceCollectionApi.get(id);
                       const result = await sourceCollectionApi.listItems(id);
                       setName(detail.collection.name);
@@ -354,7 +355,7 @@ export function CollectionsPage() {
                       className="ml-2"
                       disabled={busy}
                       onClick={() =>
-                        void run(async () => {
+                        void runCollectionAction(async () => {
                           await sourceCollectionApi.delete(selected.id);
                           await refresh();
                           setMessage('Collection deleted.');
@@ -484,71 +485,17 @@ export function CollectionsPage() {
                   </form>
                 </CardContent>
               </Card>
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between gap-3">
-                  <CardTitle>Saved sources ({items.length})</CardTitle>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={items.length === 0}
-                    onClick={exportReferences}
-                  >
-                    Export RIS
-                  </Button>
-                </CardHeader>
-                <CardContent>
-                  {items.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                      This collection has no sources yet.
-                    </p>
-                  ) : (
-                    <ul className="space-y-3">
-                      {items.map((item) => (
-                        <li key={item.id} className="rounded-md border p-4">
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <a
-                                className="font-medium text-primary hover:underline"
-                                href={item.canonical_url || item.url}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                {item.title}
-                              </a>
-                              <p className="mt-1 break-all text-xs text-muted-foreground">
-                                {item.domain || item.url} · {item.source_type}
-                              </p>
-                            </div>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`Delete source ${item.title}`}
-                              disabled={busy}
-                              onClick={() =>
-                                void run(async () => {
-                                  await sourceCollectionApi.deleteItem(selected.id, item.id);
-                                  await refresh(selected.id);
-                                })
-                              }
-                            >
-                              Remove
-                            </Button>
-                          </div>
-                          {item.excerpt && (
-                            <blockquote className="mt-3 border-l-2 pl-3 text-sm text-muted-foreground">
-                              {item.excerpt}
-                            </blockquote>
-                          )}
-                          {item.note && (
-                            <p className="mt-2 whitespace-pre-wrap text-sm">{item.note}</p>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </CardContent>
-              </Card>
+              <SavedSourcesCard
+                items={items}
+                busy={busy}
+                onExport={exportReferences}
+                onRemove={(itemId) =>
+                  void runCollectionAction(async () => {
+                    await sourceCollectionApi.deleteItem(selected.id, itemId);
+                    await refresh(selected.id);
+                  })
+                }
+              />
             </>
           )}
         </section>
