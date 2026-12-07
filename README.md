@@ -1,45 +1,93 @@
 # CogniitSearch
 
-CogniitSearch is a research search application that retrieves web sources, streams answers with citations, and organizes research in conversations, projects, collections, and saved query templates.
+## Short Description
 
-## Requirements
+CogniitSearch retrieves web sources and streams citation-backed answers, organizing research in conversations, projects, collections, and saved query templates.
 
-- Node.js 24 or later
-- Redis, configured through `backend/.env`
-- A Supabase project with the migrations in `supabase/migrations/` applied in order
-- Groq and Tinyfish credentials for model and search services
+## Main Features
 
-## Local development
+- Run web searches and crawling through provider-backed retrieval services.
+- Process search, crawling, and answer generation through queue-backed workers with retries.
+- Rewrite queries, stream generated answers, and validate citations.
+- Cache search results and retrieved context in Redis.
+- Organize multi-turn research in conversations, projects, collections, and saved query templates.
+
+## Project Layout
+
+~~~
+backend/
+├── src/
+│   ├── config/              Runtime configuration
+│   ├── integrations/        External service integrations
+│   ├── queues/              Queue setup and jobs
+│   ├── routes/              API routes
+│   ├── services/            Application services
+│   └── workers/             Background workers
+└── Dockerfile
+frontend/
+├── src/
+│   ├── components/          React components
+│   ├── pages/               Application pages
+│   ├── routes/              Frontend routes
+│   └── store/               Client state
+├── Dockerfile
+└── nginx.conf
+supabase/migrations/          Database schema migrations
+~~~
+
+## Local Development
+
+Requirements: Node.js 24 or later, Redis, a Supabase project with the migrations applied, and Groq and Tinyfish credentials.
 
 In one PowerShell terminal, configure and start the backend:
 
-```powershell
+~~~powershell
 Set-Location backend
 Copy-Item .env.example .env
 npm ci
 npm run dev
-```
+~~~
 
 In a second terminal, configure and start the frontend:
 
-```powershell
+~~~powershell
 Set-Location frontend
 Copy-Item .env.example .env
 npm ci
 npm run dev
-```
+~~~
 
-Fill in the provider, Redis, and Supabase values in `backend/.env`. Set the public frontend values in `frontend/.env`. Keep private credentials in the backend environment only.
+Set provider, Redis, and Supabase values in backend/.env. Set public frontend values in frontend/.env. Keep private credentials in the backend environment only.
 
-The backend API listens on port `4000` by default. Vite serves the frontend on port `5173` and sends API requests to the backend.
+## Production Builds
 
-## Production builds
+Build each application from its own directory:
 
-Run `npm run build` from `backend/` and `frontend/` to create their production outputs. The backend and frontend Dockerfiles describe their runtime images; `frontend/nginx.conf` configures static serving and API proxying.
+~~~sh
+cd backend
+npm ci
+npm run build
+npm start
+~~~
 
-## Project layout
+~~~sh
+cd frontend
+npm ci
+npm run build
+~~~
 
-- `backend/src/` contains the API, providers, retrieval pipeline, workers, and persistence layer.
-- `frontend/src/` contains the browser application, research workspaces, and API client.
-- `supabase/migrations/` contains the ordered database schema changes.
-- `backend/.env.example` and `frontend/.env.example` list the application environment settings.
+The backend worker process is started separately with npm run start:workers. The frontend production image uses Nginx to serve the built static application and proxy API requests.
+
+## License
+
+MIT. See the LICENSE file.
+
+## Live Links
+
+- Hosted app: [cogniitsearch.allkvd.dev](https://cogniitsearch.allkvd.dev/)
+
+## Creator
+
+- GitHub: [kvdhanush06](https://github.com/kvdhanush06)
+- Personal portfolio: [portfolio.allkvd.dev](https://portfolio.allkvd.dev/)
+- AllKVD landing page: [allkvd.dev](https://allkvd.dev/)
