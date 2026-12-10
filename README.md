@@ -6,10 +6,8 @@ CogniitSearch retrieves web sources and streams citation-backed answers, organiz
 
 ## Main Features
 
-- Run web searches and crawling through provider-backed retrieval services.
-- Process search, crawling, and answer generation through queue-backed workers with retries.
-- Rewrite queries, stream generated answers, and validate citations.
-- Cache search results and retrieved context in Redis.
+- Built a retrieval pipeline with **3 BullMQ workflow queues** for search, crawling, and answer generation, with retry handling.
+- Implemented Redis caching with a **1-hour search TTL** and **24-hour context TTL**, alongside query rewriting, streamed answers, citation checks, and multi-turn research workflows.
 - Organize multi-turn research in conversations, projects, collections, and saved query templates.
 
 ## Project Layout
